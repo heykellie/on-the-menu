@@ -1101,3 +1101,187 @@ button:disabled {
     color: var(--primary);
     font-size: 13px;
 }
+/* ========================================
+   BUILD 0.5 — MEAL AVAILABILITY
+   ======================================== */
+
+.availability-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-medium);
+    background: var(--surface);
+}
+
+.availability-summary.is-available {
+    background: var(--tint);
+    border-color: #B8D2CE;
+}
+
+.availability-summary.is-unavailable {
+    background: #F5EAE0;
+    border-color: #D9BDA5;
+}
+
+.availability-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--primary);
+}
+
+.is-unavailable .availability-label {
+    color: #79502F;
+}
+
+.availability-label svg {
+    width: 18px;
+    height: 18px;
+}
+
+.availability-description {
+    font-size: 13px;
+    color: var(--secondary);
+    overflow-wrap: anywhere;
+}
+
+.is-unavailable .availability-description {
+    color: #79502F;
+}
+
+.availability-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.availability-option-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.availability-option-title {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.availability-option-description {
+    font-size: 13px;
+    color: var(--secondary);
+}
+
+.detail-availability {
+    margin-top: 18px;
+}
+/* ========================================
+   BUILD 0.5 — ACTIVE MENU
+   ======================================== */
+
+.menu-intro {
+    margin-bottom: 24px;
+}
+
+.library-meal-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-medium);
+    background: var(--surface);
+}
+
+.library-meal-button {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 6px 4px;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+}
+
+.library-availability-button {
+    min-width: 94px;
+}
+
+.availability-mode-label {
+    color: var(--secondary);
+    font-size: 12px;
+    margin-top: 4px;
+}
+
+.menu-empty-message {
+    margin-bottom: 24px;
+}
+
+/* ========================================
+   BUILD 0.5 — EAT FIRST
+   ======================================== */
+
+.eat-first-toggle {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 64px;
+    margin-top: 16px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-medium);
+    background: var(--surface);
+    color: var(--primary);
+    text-align: left;
+}
+
+.eat-first-toggle.is-priority {
+    background: var(--tint);
+    border-color: #B8D2CE;
+}
+
+.eat-first-toggle > svg {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+}
+
+.eat-first-toggle-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.eat-first-toggle-title {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.eat-first-toggle-description {
+    margin-top: 3px;
+    color: var(--secondary);
+    font-size: 12px;
+}
+
+.eat-first .meal-list {
+    margin-top: 12px;
+}
+
+.eat-first-meta {
+    color: var(--primary);
+}
+
+.detail-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.detail-actions .primary-button {
+    width: 100%;
+    margin-top: 0;
+}

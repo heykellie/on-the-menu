@@ -9,7 +9,7 @@
 
 // APPLICATION CONFIGURATION
 
-const APP_VERSION = "0.4.0";
+const APP_VERSION = "0.5.0";
 
 const DEFAULT_CATEGORIES = [
     "Breakfast",
@@ -33,6 +33,7 @@ let previousScreen = "menu";
 let appData = null;
 let selectedMealId = null;
 let editorReturnScreen = "library";
+let mealDetailReturnScreen = "library";
 let saving = false;
 let selectedCategoryId = null;
 let selectedIngredientId = null;
@@ -281,9 +282,42 @@ function emptyState(iconName, heading, message, action = "") {
 
 function renderMenu() {
 
-    const categories = appData.settings.hideEmptyCategories
-        ? ""
-        : appData.categories.map(category => `
+    const availableMeals = appData.meals.filter(
+        meal => isMealAvailable(meal)
+    );
+
+    const priorityMeals = availableMeals
+        .filter(meal => meal.eatFirst)
+        .sort((a, b) =>
+            a.name.localeCompare(b.name)
+        );
+
+    const priorityRows = priorityMeals
+        .map(renderMenuMealRow)
+        .join("");
+
+    const hideEmpty =
+        appData.settings.hideEmptyCategories;
+
+    const sections = appData.categories.map(category => {
+
+        const meals = availableMeals
+            .filter(meal =>
+                meal.categoryId === category.id
+            )
+            .sort((a, b) =>
+                a.name.localeCompare(b.name)
+            );
+
+        if (hideEmpty && meals.length === 0) {
+            return "";
+        }
+
+        const rows = meals
+            .map(renderMenuMealRow)
+            .join("");
+
+        return `
 
             <section class="section">
 
@@ -291,15 +325,30 @@ function renderMenu() {
                     ${escapeHTML(category.name)}
                 </h2>
 
-                <p class="empty-row">
-                    Nothing on the menu yet.
-                </p>
+                <div class="meal-list">
+
+                    ${rows || `
+
+                        <p class="empty-row">
+                            Nothing on the menu yet.
+                        </p>
+
+                    `}
+
+                </div>
 
             </section>
 
-        `).join("");
+        `;
+
+    }).join("");
 
     return `
+
+        <p class="screen-intro menu-intro">
+            Here's what's available in your kitchen.
+        </p>
+
         <section class="card eat-first">
 
             <h2 class="card-heading">
@@ -307,27 +356,80 @@ function renderMenu() {
                 Eat First
             </h2>
 
-            <p class="muted">
-                Nothing marked to eat first.
-            </p>
+            ${priorityRows ? `
+
+                <div class="meal-list">
+                    ${priorityRows}
+                </div>
+
+            ` : `
+
+                <p class="empty-row">
+                    Nothing marked to eat first.
+                </p>
+
+            `}
 
         </section>
 
-        ${categories}
+        ${availableMeals.length === 0 && hideEmpty ? `
 
-        ${appData.settings.hideEmptyCategories ? `
-            <p class="screen-intro">
+            <p class="muted menu-empty-message">
                 Nothing on the menu yet.
             </p>
+
         ` : ""}
 
-        <button class="primary-button"
+        ${sections}
+
+        <button class="secondary-button"
                 data-go-to="library">
+
             Browse your library
+
         </button>
+
     `;
 }
 
+function renderMenuMealRow(meal) {
+
+    return `
+        <button class="meal-row"
+                data-action="view-meal"
+                data-id="${escapeHTML(meal.id)}">
+
+            <div class="meal-info">
+
+                <div class="meal-name">
+                    ${escapeHTML(meal.name)}
+                </div>
+
+                ${meal.eatFirst ? `
+
+                    <div class="meal-meta eat-first-meta">
+                        ${icon("clock")}
+                        Eat First
+                    </div>
+
+                ` : ""}
+
+                ${meal.notes ? `
+
+                    <div class="meal-meta">
+                        ${icon("notes")}
+                        Prep notes
+                    </div>
+
+                ` : ""}
+
+            </div>
+
+            ${icon("chevron")}
+
+        </button>
+    `;
+}
 
 
 // LIBRARY SCREEN
@@ -370,32 +472,83 @@ function renderLibrary() {
             return "";
         }
 
-        const rows = meals.map(meal => `
+        const rows = meals.map(meal => {
 
-            <button class="meal-row"
+    const available = isMealAvailable(meal);
+
+    const automatic =
+        getMealAvailabilityMode(meal) === "automatic";
+
+    return `
+
+        <div class="library-meal-row">
+
+            <button class="library-meal-button"
                     data-action="view-meal"
                     data-id="${escapeHTML(meal.id)}">
 
-                <div class="meal-info">
+                <div class="meal-name">
 
-                    <div class="meal-name">
-                        ${escapeHTML(meal.name)}
-                    </div>
-
-                    ${meal.notes ? `
-                        <div class="meal-meta">
-                            ${icon("notes")}
-                            Prep notes
-                        </div>
-                    ` : ""}
+                    ${escapeHTML(meal.name)}
 
                 </div>
 
-                ${icon("chevron")}
+                <div class="availability-mode-label">
+
+                    ${automatic ? "Automatic" : "Manual"}
+
+                </div>
+
+                ${meal.eatFirst ? `
+
+    <div class="meal-meta eat-first-meta">
+        ${icon("clock")}
+        Eat First
+    </div>
+
+` : ""}
+
+                ${meal.notes ? `
+
+                    <div class="meal-meta">
+                        ${icon("notes")}
+                        Prep notes
+                    </div>
+
+                ` : ""}
 
             </button>
 
-        `).join("");
+            <button class="stock-button
+                           library-availability-button
+                           ${available
+                               ? "in-stock"
+                               : "out-of-stock"}"
+
+                    data-action="toggle-meal-availability"
+
+                    data-id="${escapeHTML(meal.id)}"
+
+                    aria-label="${escapeHTML(
+                        meal.name +
+                        (available
+                            ? ": available. Mark as out."
+                            : ": out. Mark as available.")
+                        + (automatic
+                            ? " This creates a manual override."
+                            : "")
+                    )}">
+
+                ${icon(available ? "check" : "circle")}
+
+                ${available ? "Available" : "Out"}
+
+            </button>
+
+        </div>
+    `;
+
+}).join("");
 
         return `
             <section class="section">
@@ -450,6 +603,14 @@ function renderMealDetail() {
             <p class="detail-category">
                 ${escapeHTML(getCategoryName(meal.categoryId))}
             </p>
+            <div class="detail-availability">
+
+    ${renderAvailabilitySummary(meal)}
+
+</div>
+
+${renderEatFirstToggle(meal)}
+
 ${renderMealIngredients(meal)}
             ${meal.notes ? `
 
@@ -468,23 +629,481 @@ ${renderMealIngredients(meal)}
 
         </div>
 
-        <div class="form-actions">
+       <div class="detail-actions">
 
-            <button class="primary-button"
-                    data-action="edit-meal">
-                ${icon("edit")}
-                Edit meal
-            </button>
+    <button class="secondary-button"
 
-            <button class="secondary-button"
-                    data-go-to="library">
-                Back to library
-            </button>
+            data-action="toggle-meal-availability"
+
+            data-id="${escapeHTML(meal.id)}">
+
+        ${icon(isMealAvailable(meal)
+            ? "circle"
+            : "check")}
+
+        ${isMealAvailable(meal)
+            ? "Mark as out"
+            : "Mark as available"}
+
+    </button>
+
+    ${getMealAvailabilityMode(meal) === "automatic"
+        ? `
+
+            <p class="form-hint">
+                Changing availability here creates
+                a manual override.
+            </p>
+
+        ` : ""}
+
+    <button class="primary-button"
+            data-action="edit-meal">
+
+        ${icon("edit")}
+        Edit meal
+
+    </button>
+
+    <button class="secondary-button"
+            data-go-to="${mealDetailReturnScreen}">
+
+        ${mealDetailReturnScreen === "menu"
+            ? "Back to menu"
+            : "Back to library"}
+
+    </button>
+
+</div>
+    `;
+}
+
+// ========================================
+// MEAL AVAILABILITY
+// ========================================
+
+function getMealAvailabilityMode(meal) {
+
+    if (meal?.availabilityMode === "automatic") {
+        return "automatic";
+    }
+
+    return meal?.manuallyAvailable
+        ? "available"
+        : "out";
+}
+
+
+function getMissingIngredients(meal) {
+
+    const ids = meal?.ingredientIds ?? [];
+
+    return ids.filter(id => {
+
+        const ingredient = appData.ingredients.find(
+            item => item.id === id
+        );
+
+        return !ingredient || !ingredient.inStock;
+
+    }).map(id => {
+
+        const ingredient = appData.ingredients.find(
+            item => item.id === id
+        );
+
+        return ingredient?.name ?? "Unknown ingredient";
+    });
+}
+
+
+function isMealAvailable(meal) {
+
+    const mode = getMealAvailabilityMode(meal);
+
+    if (mode === "automatic") {
+
+        const ids = meal?.ingredientIds ?? [];
+
+        return ids.length > 0 &&
+            getMissingIngredients(meal).length === 0;
+    }
+
+    return mode === "available";
+}
+
+async function toggleMealAvailability(id) {
+
+    if (saving) {
+        return;
+    }
+
+    const meal = getMeal(id);
+
+    if (!meal) {
+        return;
+    }
+
+    const nextAvailability = !isMealAvailable(meal);
+
+    const content = document.getElementById(
+        "screen-content"
+    );
+
+    const scrollPosition = content.scrollTop;
+
+    const success = await updateData(data => {
+
+        const updatedMeal = data.meals.find(
+            item => item.id === id
+        );
+
+        updatedMeal.availabilityMode = "manual";
+
+        updatedMeal.manuallyAvailable =
+            nextAvailability;
+
+        updatedMeal.updatedAt =
+            new Date().toISOString();
+    });
+
+    if (success) {
+
+        navigateTo(currentScreen);
+
+        content.scrollTop = scrollPosition;
+    }
+}
+
+// ========================================
+// EAT FIRST
+// ========================================
+
+async function toggleEatFirst(id) {
+
+    if (saving) {
+        return;
+    }
+
+    const meal = getMeal(id);
+
+    if (!meal) {
+        return;
+    }
+
+    const content = document.getElementById(
+        "screen-content"
+    );
+
+    const scrollPosition = content.scrollTop;
+
+    const success = await updateData(data => {
+
+        const updatedMeal = data.meals.find(
+            item => item.id === id
+        );
+
+        updatedMeal.eatFirst =
+            !updatedMeal.eatFirst;
+
+        updatedMeal.updatedAt =
+            new Date().toISOString();
+    });
+
+    if (success) {
+
+        navigateTo(currentScreen);
+
+        content.scrollTop = scrollPosition;
+    }
+}
+
+
+function renderEatFirstToggle(meal) {
+
+    const prioritized = Boolean(meal.eatFirst);
+
+    return `
+        <button class="eat-first-toggle
+                       ${prioritized
+                           ? "is-priority"
+                           : ""}"
+
+                data-action="toggle-eat-first"
+
+                data-id="${escapeHTML(meal.id)}"
+
+                aria-pressed="${prioritized}">
+
+            ${icon("clock")}
+
+            <div class="eat-first-toggle-text">
+
+                <div class="eat-first-toggle-title">
+                    Eat First
+                </div>
+
+                <div class="eat-first-toggle-description">
+
+                    ${prioritized
+                        ? "Prioritized when available"
+                        : "Prioritize this meal on your Menu"}
+
+                </div>
+
+            </div>
+
+            ${icon(prioritized ? "check" : "circle")}
+
+        </button>
+    `;
+}
+
+function getAvailabilityDescription(meal) {
+
+    const mode = getMealAvailabilityMode(meal);
+
+    if (mode === "available") {
+
+        return "Manually marked as available.";
+    }
+
+    if (mode === "out") {
+
+        return "Manually marked as out.";
+    }
+
+    if (!(meal?.ingredientIds ?? []).length) {
+
+        return "No ingredients linked.";
+    }
+
+    const missing = getMissingIngredients(meal);
+
+    if (missing.length) {
+
+        return "Missing: " + missing.join(", ");
+    }
+
+    return "All linked ingredients are in stock.";
+}
+
+
+function renderAvailabilitySummary(meal) {
+
+    const available = isMealAvailable(meal);
+
+    return `
+        <div class="availability-summary
+                     ${available
+                         ? "is-available"
+                         : "is-unavailable"}">
+
+            <div class="availability-label">
+
+                ${icon(available ? "check" : "circle")}
+
+                ${available
+                    ? "Available"
+                    : "Out"}
+
+            </div>
+
+            <p class="availability-description">
+
+                ${escapeHTML(
+                    getAvailabilityDescription(meal)
+                )}
+
+            </p>
+
+        </div>
+    `;
+}
+function renderAvailabilityEditor(meal) {
+
+    const mode = getMealAvailabilityMode(meal);
+
+    const hasIngredients =
+        (meal?.ingredientIds ?? []).length > 0;
+
+    return `
+        <div class="form-field">
+
+            <h3 class="form-label">
+                Availability
+            </h3>
+
+            <div id="meal-availability-summary"
+                 aria-live="polite">
+
+                ${renderAvailabilitySummary(meal)}
+
+            </div>
+
+            <div class="availability-options">
+
+                <label class="radio-option">
+
+                    <input type="radio"
+                           name="mealAvailability"
+                           value="automatic"
+                           ${mode === "automatic"
+                               ? "checked"
+                               : ""}
+                           ${!hasIngredients
+                               ? "disabled"
+                               : ""}>
+
+                    <span class="availability-option-text">
+
+                        <span class="availability-option-title">
+                            Automatic
+                        </span>
+
+                        <span class="availability-option-description">
+                            Available when all linked
+                            ingredients are in stock.
+                        </span>
+
+                    </span>
+
+                </label>
+
+                <label class="radio-option">
+
+                    <input type="radio"
+                           name="mealAvailability"
+                           value="available"
+                           ${mode === "available"
+                               ? "checked"
+                               : ""}>
+
+                    <span class="availability-option-text">
+
+                        <span class="availability-option-title">
+                            Available
+                        </span>
+
+                        <span class="availability-option-description">
+                            Manually keep this meal
+                            on the Menu.
+                        </span>
+
+                    </span>
+
+                </label>
+
+                <label class="radio-option">
+
+                    <input type="radio"
+                           name="mealAvailability"
+                           value="out"
+                           ${mode === "out"
+                               ? "checked"
+                               : ""}>
+
+                    <span class="availability-option-text">
+
+                        <span class="availability-option-title">
+                            Out
+                        </span>
+
+                        <span class="availability-option-description">
+                            Manually keep this meal
+                            off the Menu.
+                        </span>
+
+                    </span>
+
+                </label>
+
+            </div>
+
+            <p id="automatic-availability-hint"
+               class="form-hint"
+               ${hasIngredients ? "hidden" : ""}>
+
+                Link ingredients to enable
+                automatic availability.
+
+            </p>
 
         </div>
     `;
 }
 
+
+function updateMealAvailabilityPreview(form) {
+
+    if (!form) {
+        return;
+    }
+
+    const ingredientIds = Array.from(
+
+        form.querySelectorAll(
+            'input[name="ingredientIds"]:checked'
+        ),
+
+        input => input.value
+    );
+
+    const automatic = form.querySelector(
+        'input[name="mealAvailability"][value="automatic"]'
+    );
+
+    const out = form.querySelector(
+        'input[name="mealAvailability"][value="out"]'
+    );
+
+    const hint = document.getElementById(
+        "automatic-availability-hint"
+    );
+
+    if (automatic) {
+
+        automatic.disabled =
+            ingredientIds.length === 0;
+
+        if (automatic.disabled && automatic.checked) {
+
+            out.checked = true;
+        }
+    }
+
+    if (hint) {
+
+        hint.hidden = ingredientIds.length > 0;
+    }
+
+    const mode = form.querySelector(
+        'input[name="mealAvailability"]:checked'
+    )?.value ?? "out";
+
+    const draft = {
+
+        ingredientIds,
+
+        availabilityMode:
+            mode === "automatic"
+                ? "automatic"
+                : "manual",
+
+        manuallyAvailable:
+            mode === "available"
+    };
+
+    const summary = document.getElementById(
+        "meal-availability-summary"
+    );
+
+    if (summary) {
+
+        summary.innerHTML =
+            renderAvailabilitySummary(draft);
+    }
+}
 
 // ========================================
 // MEAL INGREDIENT LINKING
@@ -1042,6 +1661,8 @@ async function saveInlineIngredient() {
         ingredientIds: selectedIds
     });
 
+    updateMealAvailabilityPreview(form);
+
     const updatedPicker = document.getElementById(
         "meal-ingredient-picker"
     );
@@ -1131,6 +1752,7 @@ function renderMealEditor() {
 
             </div>
 ${renderIngredientPicker(meal)}
+${renderAvailabilityEditor(meal)}
             <div class="form-field">
 
                 <label class="form-label"
@@ -1227,6 +1849,34 @@ const ingredientIds = [
         showFormError("Please select a valid category.");
         return;
     }
+let availabilityChoice = String(
+    fields.get("mealAvailability") ?? "out"
+);
+
+if (![
+    "automatic",
+    "available",
+    "out"
+].includes(availabilityChoice)) {
+
+    availabilityChoice = "out";
+}
+
+if (
+    availabilityChoice === "automatic" &&
+    ingredientIds.length === 0
+) {
+
+    availabilityChoice = "out";
+}
+
+const availabilityMode =
+    availabilityChoice === "automatic"
+        ? "automatic"
+        : "manual";
+
+const manuallyAvailable =
+    availabilityChoice === "available";
 
     const existingMeal = selectedMealId
         ? getMeal(selectedMealId)
@@ -1248,6 +1898,8 @@ name,
 categoryId,
 notes,
 ingredientIds,
+availabilityMode,
+manuallyAvailable,
 updatedAt: new Date().toISOString()
 
     };
@@ -2109,16 +2761,38 @@ async function deleteCategory(form) {
 
 async function handleScreenChange(event) {
 
+    if (
+        event.target.form?.id === "meal-form"
+    ) {
 
-if (
-event.target.name === "ingredientIds" &&
-event.target.form?.id === "meal-form"
-) {
+        if (event.target.name === "ingredientIds") {
 
-updateIngredientSelection(event.target.form);
+            updateIngredientSelection(
+                event.target.form
+            );
 
-return;
-}
+            updateMealAvailabilityPreview(
+                event.target.form
+            );
+
+            return;
+        }
+
+        if (
+            event.target.name === "mealAvailability"
+        ) {
+
+            updateMealAvailabilityPreview(
+                event.target.form
+            );
+
+            return;
+        }
+    }
+
+    if (event.target.id !== "hide-empty-categories") {
+        return;
+    }
 
 if (event.target.id !== "hide-empty-categories") {
 return;
@@ -3298,7 +3972,17 @@ const settingsScreens = [
 
     content.scrollTop = 0;
 
-    const activeTab = screen.parentTab || screenName;
+    const activeTab = [
+
+    "meal-detail",
+    "meal-editor",
+    "meal-delete"
+
+].includes(screenName)
+
+    ? mealDetailReturnScreen
+
+    : screen.parentTab || screenName;
 
     document.querySelectorAll(".tab").forEach(tab => {
 
@@ -3374,7 +4058,7 @@ function handleBackButton() {
 
 } else if (currentScreen === "meal-detail") {
 
-    navigateTo("library");
+    navigateTo(mealDetailReturnScreen);
 
 
 
@@ -3507,6 +4191,12 @@ function handleScreenClick(event) {
 
         break;
 
+    case "toggle-eat-first":
+
+        toggleEatFirst(button.dataset.id);
+
+        break;
+
     case "delete-ingredient":
 
         navigateTo("ingredient-delete");
@@ -3522,15 +4212,25 @@ function handleScreenClick(event) {
 
         case "add-meal":
 
+            mealDetailReturnScreen = "library";
+
             selectedMealId = null;
+
             editorReturnScreen = "library";
+
             navigateTo("meal-editor");
 
             break;
 
         case "view-meal":
 
+            mealDetailReturnScreen =
+                currentScreen === "menu"
+                    ? "menu"
+                    : "library";
+
             selectedMealId = button.dataset.id;
+
             navigateTo("meal-detail");
 
             break;
@@ -3591,6 +4291,12 @@ case "confirm-delete-meal":
         case "delete-category":
 
             navigateTo("category-delete");
+
+            break;
+
+        case "toggle-meal-availability":
+
+            toggleMealAvailability(button.dataset.id);
 
             break;
     }
