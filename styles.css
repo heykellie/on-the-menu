@@ -787,3 +787,143 @@ button:disabled {
     font-size: 14px;
 }
 
+
+
+/* ========================================
+   BUILD 0.3 — KITCHEN INVENTORY
+   ======================================== */
+
+.ingredient-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ingredient-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 60px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-medium);
+    background: var(--surface);
+}
+
+.ingredient-name-button {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 4px;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    font-size: 16px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.stock-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 94px;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-small);
+    font-size: 13px;
+    font-weight: 600;
+    flex-shrink: 0;
+}
+
+.stock-button svg {
+    width: 16px;
+    height: 16px;
+}
+
+.stock-button.in-stock {
+    background: var(--tint);
+    color: var(--primary);
+    border-color: #B8D2CE;
+}
+
+.stock-button.out-of-stock {
+    background: #F5EAE0;
+    color: #79502F;
+    border-color: #D9BDA5;
+}
+
+.stock-button:active {
+    opacity: 0.75;
+}
+
+.location-heading {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.location-heading .section-title {
+    margin-bottom: 0;
+}
+
+.location-count {
+    color: var(--secondary);
+    font-size: 12px;
+}
+
+.radio-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.radio-option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-small);
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+}
+
+.radio-option input[type="radio"] {
+    appearance: none;
+    -webkit-appearance: none;
+    display: grid;
+    place-content: center;
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    margin: 0;
+    border: 1.5px solid var(--secondary);
+    border-radius: 50%;
+    background: var(--surface);
+}
+
+.radio-option input[type="radio"]:checked {
+    border: 2px solid var(--primary);
+}
+
+.radio-option input[type="radio"]:checked::after {
+    content: "";
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--primary);
+}
+
+.radio-option input[type="radio"]:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 3px;
+}
+

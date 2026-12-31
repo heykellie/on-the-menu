@@ -9,7 +9,7 @@
 
 // APPLICATION CONFIGURATION
 
-const APP_VERSION = "0.2.0";
+const APP_VERSION = "0.3.0";
 
 const DEFAULT_CATEGORIES = [
     "Breakfast",
@@ -35,11 +35,18 @@ let selectedMealId = null;
 let editorReturnScreen = "library";
 let saving = false;
 let selectedCategoryId = null;
+let selectedIngredientId = null;
+let selectedLocationId = null;
 
 // ICONS
 // Inline SVGs keep the app self-contained.
 
 const icons = {
+
+    circle: `
+        <circle cx="12" cy="12" r="8"/>
+    `,
+
 
     up: `
         <path d="M12 19V5"/>
@@ -760,27 +767,119 @@ async function deleteMeal() {
 
 
 
+
 // KITCHEN SCREEN
 
 function renderKitchen() {
 
-    const locations = DEFAULT_LOCATIONS.map(location => `
-        <section class="section">
-            <h2 class="section-title">${location}</h2>
-            <p class="empty-row">
-                No ingredients added yet.
+    const toolbar = `
+        <div class="toolbar">
+
+            <p class="screen-intro">
+                What's in your kitchen?
             </p>
-        </section>
-    `).join("");
 
-    return `
-        <p class="screen-intro">
-            Keep track of what you have on hand.
-        </p>
+            <button class="primary-button"
+                    data-action="add-ingredient">
 
-        ${locations}
+                ${icon("plus")}
+                Add ingredient
+
+            </button>
+
+        </div>
     `;
+
+    if (appData.ingredients.length === 0) {
+
+        return toolbar + emptyState(
+            "kitchen",
+            "Your kitchen is empty",
+            "Add ingredients and foods to keep track of what you have."
+        );
+    }
+
+    const sections = appData.locations.map(location => {
+
+        const ingredients = appData.ingredients
+            .filter(item => item.locationId === location.id)
+            .sort((a, b) => a.name.localeCompare(b.name));
+
+        const inStockCount = ingredients.filter(
+            item => item.inStock
+        ).length;
+
+        const rows = ingredients.map(item => `
+
+            <div class="ingredient-row">
+
+                <button class="ingredient-name-button"
+                        data-action="edit-ingredient"
+                        data-id="${escapeHTML(item.id)}">
+
+                    ${escapeHTML(item.name)}
+
+                </button>
+
+                <button class="stock-button
+                               ${item.inStock
+                                   ? "in-stock"
+                                   : "out-of-stock"}"
+                        data-action="toggle-stock"
+                        data-id="${escapeHTML(item.id)}"
+                        aria-label="${escapeHTML(item.name)}:
+                            ${item.inStock
+                                ? "in stock. Mark as out"
+                                : "out of stock. Mark as in stock"}">
+
+                    ${icon(item.inStock ? "check" : "circle")}
+
+                    ${item.inStock ? "In stock" : "Out"}
+
+                </button>
+
+            </div>
+
+        `).join("");
+
+        return `
+            <section class="section">
+
+                <div class="location-heading">
+
+                    <h2 class="section-title">
+                        ${escapeHTML(location.name)}
+                    </h2>
+
+                    <span class="location-count">
+                        ${inStockCount}/${ingredients.length}
+                        in stock
+                    </span>
+
+                </div>
+
+                ${ingredients.length ? `
+
+                    <div class="ingredient-list">
+                        ${rows}
+                    </div>
+
+                ` : `
+
+                    <p class="empty-row">
+                        No ingredients added yet.
+                    </p>
+
+                `}
+
+            </section>
+        `;
+
+    }).join("");
+
+    return toolbar + sections;
 }
+
 
 
 // GROCERIES SCREEN
@@ -821,15 +920,18 @@ function renderSettings() {
 </button>
 
 
-                <div class="settings-row">
-                    <span class="settings-row-label">
-                        Kitchen locations
-                    </span>
-                    <span class="settings-row-detail">
-                        Coming soon
-                    </span>
-                </div>
-            </div>
+                
+<button class="settings-row settings-link"
+        data-go-to="locations">
+
+    <span class="settings-row-label">
+        Kitchen locations
+    </span>
+
+    ${icon("chevron")}
+
+</button>
+
         </section>
 
         <section class="section">
@@ -1434,6 +1536,909 @@ async function handleScreenChange(event) {
 
 
 
+// ========================================
+// INGREDIENT MANAGEMENT
+// ========================================
+
+function getIngredient(id) {
+
+    return appData.ingredients.find(
+        item => item.id === id
+    );
+}
+
+
+// INGREDIENT EDITOR
+
+function renderIngredientEditor() {
+
+    const ingredient = selectedIngredientId
+        ? getIngredient(selectedIngredientId)
+        : null;
+
+    const inStock = ingredient?.inStock ?? true;
+
+    const options = appData.locations.map(location => `
+
+        <option value="${escapeHTML(location.id)}"
+            ${ingredient?.locationId === location.id
+                ? "selected"
+                : ""}>
+
+            ${escapeHTML(location.name)}
+
+        </option>
+
+    `).join("");
+
+    return `
+        <form id="ingredient-form"
+              class="editor-form">
+
+            <div class="form-field">
+
+                <label class="form-label"
+                       for="ingredient-name">
+
+                    Ingredient name
+
+                </label>
+
+                <input class="form-input"
+                       id="ingredient-name"
+                       name="name"
+                       type="text"
+                       maxlength="120"
+                       placeholder="e.g. Peanut butter"
+                       value="${escapeHTML(ingredient?.name ?? "")}"
+                       required>
+
+            </div>
+
+            <div class="form-field">
+
+                <label class="form-label"
+                       for="ingredient-location">
+
+                    Kitchen location
+
+                </label>
+
+                <select class="form-select"
+                        id="ingredient-location"
+                        name="locationId"
+                        required>
+
+                    ${options}
+
+                </select>
+
+            </div>
+
+            <fieldset class="form-field"
+                      style="border: 0; padding: 0; min-width: 0;">
+
+                <legend class="form-label"
+                        style="margin-bottom: 8px;">
+
+                    Availability
+
+                </legend>
+
+                <div class="radio-options">
+
+                    <label class="radio-option">
+
+                        <input type="radio"
+                               name="stock"
+                               value="in"
+                               ${inStock ? "checked" : ""}>
+
+                        In stock
+
+                    </label>
+
+                    <label class="radio-option">
+
+                        <input type="radio"
+                               name="stock"
+                               value="out"
+                               ${!inStock ? "checked" : ""}>
+
+                        Out of stock
+
+                    </label>
+
+                </div>
+
+            </fieldset>
+
+            <p id="form-error"
+               class="form-error"
+               role="alert"
+               hidden></p>
+
+            <div class="form-actions">
+
+                <button class="primary-button"
+                        type="submit">
+
+                    Save ingredient
+
+                </button>
+
+                <button class="text-button"
+                        type="button"
+                        data-go-to="kitchen">
+
+                    Cancel
+
+                </button>
+
+                ${ingredient ? `
+
+                    <button class="danger-button"
+                            type="button"
+                            data-action="delete-ingredient">
+
+                        Delete ingredient
+
+                    </button>
+
+                ` : ""}
+
+            </div>
+
+        </form>
+    `;
+}
+
+
+// SAVE INGREDIENT
+
+async function saveIngredient(form) {
+
+    if (saving) {
+        return;
+    }
+
+    const fields = new FormData(form);
+
+    const name = String(
+        fields.get("name") ?? ""
+    ).trim();
+
+    const locationId = String(
+        fields.get("locationId") ?? ""
+    );
+
+    const inStock = fields.get("stock") === "in";
+
+    if (!name) {
+
+        showFormError("Please enter an ingredient name.");
+
+        return;
+    }
+
+    if (!appData.locations.some(
+        location => location.id === locationId
+    )) {
+
+        showFormError("Please select a valid kitchen location.");
+
+        return;
+    }
+
+    const duplicate = appData.ingredients.some(
+        item =>
+            item.id !== selectedIngredientId &&
+            item.name.toLowerCase() === name.toLowerCase()
+    );
+
+    if (duplicate) {
+
+        showFormError(
+            "An ingredient with that name already exists in your kitchen."
+        );
+
+        return;
+    }
+
+    const existingIngredient = selectedIngredientId
+        ? getIngredient(selectedIngredientId)
+        : null;
+
+    const ingredient = {
+
+        ...(existingIngredient || {
+            id: createId(),
+            createdAt: new Date().toISOString()
+        }),
+
+        name,
+        locationId,
+        inStock,
+        updatedAt: new Date().toISOString()
+    };
+
+    const success = await updateData(data => {
+
+        const index = data.ingredients.findIndex(
+            item => item.id === ingredient.id
+        );
+
+        if (index === -1) {
+
+            data.ingredients.push(ingredient);
+
+        } else {
+
+            data.ingredients[index] = ingredient;
+        }
+    });
+
+    if (success) {
+
+        selectedIngredientId = null;
+
+        navigateTo("kitchen");
+    }
+}
+
+
+// TOGGLE STOCK STATUS
+
+async function toggleIngredientStock(id) {
+
+    if (saving) {
+        return;
+    }
+
+    const ingredient = getIngredient(id);
+
+    if (!ingredient) {
+        return;
+    }
+
+    const scrollPosition =
+        document.getElementById("screen-content").scrollTop;
+
+    const success = await updateData(data => {
+
+        const item = data.ingredients.find(
+            ingredient => ingredient.id === id
+        );
+
+        item.inStock = !item.inStock;
+
+        item.updatedAt = new Date().toISOString();
+    });
+
+    if (success) {
+
+        navigateTo("kitchen");
+
+        document.getElementById(
+            "screen-content"
+        ).scrollTop = scrollPosition;
+    }
+}
+
+
+// INGREDIENT DELETION SCREEN
+
+function renderIngredientDeletion() {
+
+    const ingredient = getIngredient(
+        selectedIngredientId
+    );
+
+    if (!ingredient) {
+
+        return emptyState(
+            "kitchen",
+            "Ingredient not found",
+            "Return to your kitchen to select another ingredient."
+        );
+    }
+
+    return `
+        <div class="editor-form">
+
+            <div class="warning-card">
+
+                Delete
+                <strong>${escapeHTML(ingredient.name)}</strong>
+                from your kitchen?
+
+                <p style="margin-top: 8px;">
+                    This cannot be undone.
+                </p>
+
+            </div>
+
+            <div class="form-actions">
+
+                <button class="danger-button"
+                        data-action="confirm-delete-ingredient">
+
+                    Delete ingredient
+
+                </button>
+
+                <button class="text-button"
+                        data-go-to="ingredient-editor">
+
+                    Cancel
+
+                </button>
+
+            </div>
+
+        </div>
+    `;
+}
+
+
+// DELETE INGREDIENT
+
+async function deleteIngredient() {
+
+    if (saving) {
+        return;
+    }
+
+    const ingredient = getIngredient(
+        selectedIngredientId
+    );
+
+    if (!ingredient) {
+        return;
+    }
+
+    const linkedMeals = appData.meals.some(
+        meal => meal.ingredientIds?.includes(ingredient.id)
+    );
+
+    if (linkedMeals) {
+
+        alert(
+            "This ingredient is linked to a meal and cannot be deleted."
+        );
+
+        return;
+    }
+
+    const success = await updateData(data => {
+
+        data.ingredients = data.ingredients.filter(
+            item => item.id !== ingredient.id
+        );
+    });
+
+    if (success) {
+
+        selectedIngredientId = null;
+
+        navigateTo("kitchen");
+    }
+}
+
+
+
+// ========================================
+// KITCHEN LOCATION MANAGEMENT
+// ========================================
+
+function getLocation(id) {
+
+    return appData.locations.find(
+        location => location.id === id
+    );
+}
+
+
+function countLocationIngredients(id) {
+
+    return appData.ingredients.filter(
+        item => item.locationId === id
+    ).length;
+}
+
+
+// LOCATION LIST
+
+function renderLocations() {
+
+    const rows = appData.locations.map(
+        (location, index) => {
+
+            const count =
+                countLocationIngredients(location.id);
+
+            return `
+                <div class="organization-row">
+
+                    <div class="organization-info">
+
+                        <div class="organization-name">
+                            ${escapeHTML(location.name)}
+                        </div>
+
+                        <div class="organization-count">
+                            ${count}
+                            ${count === 1
+                                ? "ingredient"
+                                : "ingredients"}
+                        </div>
+
+                    </div>
+
+                    <div class="organization-actions">
+
+                        <button class="small-icon-button"
+                                data-action="move-location-up"
+                                data-id="${escapeHTML(location.id)}"
+                                aria-label="Move ${escapeHTML(location.name)} up"
+                                ${index === 0
+                                    ? "disabled"
+                                    : ""}>
+
+                            ${icon("up")}
+
+                        </button>
+
+                        <button class="small-icon-button"
+                                data-action="move-location-down"
+                                data-id="${escapeHTML(location.id)}"
+                                aria-label="Move ${escapeHTML(location.name)} down"
+                                ${index === appData.locations.length - 1
+                                    ? "disabled"
+                                    : ""}>
+
+                            ${icon("down")}
+
+                        </button>
+
+                        <button class="small-icon-button"
+                                data-action="edit-location"
+                                data-id="${escapeHTML(location.id)}"
+                                aria-label="Edit ${escapeHTML(location.name)}">
+
+                            ${icon("edit")}
+
+                        </button>
+
+                    </div>
+
+                </div>
+            `;
+        }
+    ).join("");
+
+    return `
+        <p class="screen-intro">
+            Organize your ingredients according to
+            where you keep them.
+        </p>
+
+        <div class="organization-list">
+            ${rows}
+        </div>
+
+        <div class="form-actions">
+
+            <button class="primary-button"
+                    data-action="add-location">
+
+                ${icon("plus")}
+                Add location
+
+            </button>
+
+        </div>
+    `;
+}
+
+
+// LOCATION EDITOR
+
+function renderLocationEditor() {
+
+    const location = selectedLocationId
+        ? getLocation(selectedLocationId)
+        : null;
+
+    const isLastLocation =
+        appData.locations.length === 1;
+
+    return `
+        <form id="location-form"
+              class="editor-form">
+
+            <div class="form-field">
+
+                <label class="form-label"
+                       for="location-name">
+
+                    Location name
+
+                </label>
+
+                <input class="form-input"
+                       id="location-name"
+                       name="name"
+                       type="text"
+                       maxlength="60"
+                       placeholder="e.g. Coffee Bar"
+                       value="${escapeHTML(location?.name ?? "")}"
+                       required>
+
+            </div>
+
+            ${location ? `
+
+                <p class="form-hint">
+                    Renaming this location will not
+                    affect the ingredients assigned to it.
+                </p>
+
+            ` : ""}
+
+            <p id="form-error"
+               class="form-error"
+               role="alert"
+               hidden></p>
+
+            <div class="form-actions">
+
+                <button class="primary-button"
+                        type="submit">
+
+                    Save location
+
+                </button>
+
+                <button class="text-button"
+                        type="button"
+                        data-go-to="locations">
+
+                    Cancel
+
+                </button>
+
+                ${location ? `
+
+                    <button class="danger-button"
+                            type="button"
+                            data-action="delete-location"
+                            ${isLastLocation ? "disabled" : ""}>
+
+                        Delete location
+
+                    </button>
+
+                    ${isLastLocation ? `
+
+                        <p class="form-hint">
+                            You must keep at least one
+                            kitchen location.
+                        </p>
+
+                    ` : ""}
+
+                ` : ""}
+
+            </div>
+
+        </form>
+    `;
+}
+
+
+// SAVE LOCATION
+
+async function saveLocation(form) {
+
+    if (saving) {
+        return;
+    }
+
+    const fields = new FormData(form);
+
+    const name = String(
+        fields.get("name") ?? ""
+    ).trim();
+
+    if (!name) {
+
+        showFormError("Please enter a location name.");
+
+        return;
+    }
+
+    const duplicate = appData.locations.some(
+        location =>
+            location.id !== selectedLocationId &&
+            location.name.toLowerCase() === name.toLowerCase()
+    );
+
+    if (duplicate) {
+
+        showFormError(
+            "A kitchen location with that name already exists."
+        );
+
+        return;
+    }
+
+    const locationId =
+        selectedLocationId || createId();
+
+    const success = await updateData(data => {
+
+        const location = data.locations.find(
+            item => item.id === locationId
+        );
+
+        if (location) {
+
+            location.name = name;
+
+        } else {
+
+            data.locations.push({
+                id: locationId,
+                name
+            });
+        }
+    });
+
+    if (success) {
+
+        selectedLocationId = null;
+
+        navigateTo("locations");
+    }
+}
+
+
+// REORDER LOCATIONS
+
+async function moveLocation(id, direction) {
+
+    if (saving) {
+        return;
+    }
+
+    const index = appData.locations.findIndex(
+        location => location.id === id
+    );
+
+    const target = index + direction;
+
+    if (
+        index < 0 ||
+        target < 0 ||
+        target >= appData.locations.length
+    ) {
+        return;
+    }
+
+    const scrollPosition =
+        document.getElementById("screen-content").scrollTop;
+
+    const success = await updateData(data => {
+
+        const [location] =
+            data.locations.splice(index, 1);
+
+        data.locations.splice(target, 0, location);
+    });
+
+    if (success) {
+
+        navigateTo("locations");
+
+        document.getElementById(
+            "screen-content"
+        ).scrollTop = scrollPosition;
+    }
+}
+
+
+// LOCATION DELETION SCREEN
+
+function renderLocationDeletion() {
+
+    const location = getLocation(selectedLocationId);
+
+    if (!location || appData.locations.length <= 1) {
+
+        return `
+            <p class="form-error">
+                This location cannot be deleted.
+            </p>
+
+            <button class="secondary-button"
+                    data-go-to="locations">
+
+                Back to locations
+
+            </button>
+        `;
+    }
+
+    const count =
+        countLocationIngredients(location.id);
+
+    const options = appData.locations
+        .filter(item => item.id !== location.id)
+        .map(item => `
+
+            <option value="${escapeHTML(item.id)}">
+                ${escapeHTML(item.name)}
+            </option>
+
+        `).join("");
+
+    return `
+        <form id="delete-location-form"
+              class="editor-form">
+
+            <div class="warning-card">
+
+                Delete the kitchen location
+                <strong>${escapeHTML(location.name)}</strong>?
+
+                ${count > 0 ? `
+
+                    <p style="margin-top: 8px;">
+                        This location contains ${count}
+                        ${count === 1
+                            ? "ingredient"
+                            : "ingredients"}.
+                        Choose another location for them below.
+                        Your ingredients will not be deleted.
+                    </p>
+
+                ` : `
+
+                    <p style="margin-top: 8px;">
+                        This location contains no ingredients.
+                    </p>
+
+                `}
+
+            </div>
+
+            ${count > 0 ? `
+
+                <div class="form-field">
+
+                    <label class="form-label"
+                           for="destination-location">
+
+                        Move ingredients to
+
+                    </label>
+
+                    <select class="form-select"
+                            id="destination-location"
+                            name="destination"
+                            required>
+
+                        <option value="">
+                            Select a location
+                        </option>
+
+                        ${options}
+
+                    </select>
+
+                </div>
+
+            ` : ""}
+
+            <p id="form-error"
+               class="form-error"
+               role="alert"
+               hidden></p>
+
+            <div class="form-actions">
+
+                <button class="danger-button"
+                        type="submit">
+
+                    Delete location
+
+                </button>
+
+                <button class="text-button"
+                        type="button"
+                        data-go-to="location-editor">
+
+                    Cancel
+
+                </button>
+
+            </div>
+
+        </form>
+    `;
+}
+
+
+// DELETE LOCATION AND PRESERVE INGREDIENTS
+
+async function deleteLocation(form) {
+
+    if (saving) {
+        return;
+    }
+
+    const location = getLocation(selectedLocationId);
+
+    if (!location || appData.locations.length <= 1) {
+        return;
+    }
+
+    const fields = new FormData(form);
+
+    const destination = String(
+        fields.get("destination") ?? ""
+    );
+
+    const count =
+        countLocationIngredients(location.id);
+
+    if (count > 0) {
+
+        const validDestination = appData.locations.some(
+            item =>
+                item.id === destination &&
+                item.id !== location.id
+        );
+
+        if (!validDestination) {
+
+            showFormError(
+                "Please choose a location for the existing ingredients."
+            );
+
+            return;
+        }
+    }
+
+    const success = await updateData(data => {
+
+        data.ingredients.forEach(item => {
+
+            if (item.locationId === location.id) {
+
+                item.locationId = destination;
+
+                item.updatedAt =
+                    new Date().toISOString();
+            }
+        });
+
+        data.locations = data.locations.filter(
+            item => item.id !== location.id
+        );
+    });
+
+    if (success) {
+
+        selectedLocationId = null;
+
+        navigateTo("locations");
+    }
+}
+
+
+
 // SCREEN REGISTRY
 
 const screens = {
@@ -1452,6 +2457,19 @@ const screens = {
         title: "Kitchen",
         render: renderKitchen
     },
+
+"ingredient-editor": {
+    title: "Ingredient editor",
+    render: renderIngredientEditor,
+    parentTab: "kitchen"
+},
+
+"ingredient-delete": {
+    title: "Delete ingredient",
+    render: renderIngredientDeletion,
+    parentTab: "kitchen"
+},
+
 
     groceries: {
         title: "Groceries",
@@ -1491,10 +2509,27 @@ const screens = {
         render: renderCategoryEditor
     },
 
-    "category-delete": {
-        title: "Delete category",
-        render: renderCategoryDeletion
-    }
+
+"category-delete": {
+    title: "Delete category",
+    render: renderCategoryDeletion
+},
+
+locations: {
+    title: "Kitchen locations",
+    render: renderLocations
+},
+
+"location-editor": {
+    title: "Location editor",
+    render: renderLocationEditor
+},
+
+"location-delete": {
+    title: "Delete location",
+    render: renderLocationDeletion
+}
+
 };
 
 
@@ -1510,12 +2545,16 @@ function navigateTo(screenName) {
         return;
     }
 
-    const settingsScreens = [
-        "settings",
-        "categories",
-        "category-editor",
-        "category-delete"
-    ];
+
+const settingsScreens = [
+    "settings",
+    "categories",
+    "category-editor",
+    "category-delete",
+    "locations",
+    "location-editor",
+    "location-delete"
+];
 
     if (
         screenName === "settings" &&
@@ -1542,7 +2581,21 @@ function navigateTo(screenName) {
         title.textContent =
             selectedMealId ? "Edit meal" : "Add meal";
 
-    } else if (screenName === "category-editor") {
+    
+} else if (screenName === "ingredient-editor") {
+
+    title.textContent = selectedIngredientId
+        ? "Edit ingredient"
+        : "Add ingredient";
+
+
+} else if (screenName === "location-editor") {
+
+    title.textContent = selectedLocationId
+        ? "Edit location"
+        : "Add location";
+
+} else if (screenName === "category-editor") {
 
         title.textContent =
             selectedCategoryId
@@ -1578,6 +2631,8 @@ function navigateTo(screenName) {
     });
 
     
+
+
 const isSubscreen = [
     "settings",
     "meal-detail",
@@ -1585,7 +2640,12 @@ const isSubscreen = [
     "meal-delete",
     "categories",
     "category-editor",
-    "category-delete"
+    "category-delete",
+    "ingredient-editor",
+    "ingredient-delete",
+    "locations",
+    "location-editor",
+    "location-delete"
 ].includes(screenName);
 
 
@@ -1607,7 +2667,16 @@ function handleBackButton() {
 
         navigateTo(previousScreen);
 
-    } else if (currentScreen === "meal-editor") {
+
+} else if (currentScreen === "ingredient-editor") {
+
+    navigateTo("kitchen");
+
+} else if (currentScreen === "ingredient-delete") {
+
+    navigateTo("ingredient-editor");
+
+} else if (currentScreen === "meal-editor") {
 
         navigateTo(editorReturnScreen);
 
@@ -1621,7 +2690,20 @@ function handleBackButton() {
     navigateTo("library");
 
 
-    } else if (currentScreen === "categories") {
+
+} else if (currentScreen === "locations") {
+
+    navigateTo("settings");
+
+} else if (currentScreen === "location-editor") {
+
+    navigateTo("locations");
+
+} else if (currentScreen === "location-delete") {
+
+    navigateTo("location-editor");
+
+} else if (currentScreen === "categories") {
 
         navigateTo("settings");
 
@@ -1664,6 +2746,75 @@ function handleScreenClick(event) {
     }
 
     switch (button.dataset.action) {
+
+    case "add-location":
+
+        selectedLocationId = null;
+
+        navigateTo("location-editor");
+
+        break;
+
+    case "edit-location":
+
+        selectedLocationId = button.dataset.id;
+
+        navigateTo("location-editor");
+
+        break;
+
+    case "move-location-up":
+
+        moveLocation(button.dataset.id, -1);
+
+        break;
+
+    case "move-location-down":
+
+        moveLocation(button.dataset.id, 1);
+
+        break;
+
+    case "delete-location":
+
+        navigateTo("location-delete");
+
+        break;
+
+    case "add-ingredient":
+
+        selectedIngredientId = null;
+
+        navigateTo("ingredient-editor");
+
+        break;
+
+    case "edit-ingredient":
+
+        selectedIngredientId = button.dataset.id;
+
+        navigateTo("ingredient-editor");
+
+        break;
+
+    case "toggle-stock":
+
+        toggleIngredientStock(button.dataset.id);
+
+        break;
+
+    case "delete-ingredient":
+
+        navigateTo("ingredient-delete");
+
+        break;
+
+    case "confirm-delete-ingredient":
+
+        deleteIngredient();
+
+        break;
+
 
         case "add-meal":
 
@@ -1746,7 +2897,30 @@ case "confirm-delete-meal":
 
 function handleFormSubmit(event) {
 
-    if (event.target.id === "meal-form") {
+
+
+if (event.target.id === "location-form") {
+
+    event.preventDefault();
+
+    saveLocation(event.target);
+
+} else if (
+    event.target.id === "delete-location-form"
+) {
+
+    event.preventDefault();
+
+    deleteLocation(event.target);
+
+} else if (event.target.id === "ingredient-form") {
+
+    event.preventDefault();
+
+    saveIngredient(event.target);
+
+} else if (event.target.id === "meal-form") {
+
 
         event.preventDefault();
 
