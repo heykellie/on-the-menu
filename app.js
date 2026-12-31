@@ -9,7 +9,7 @@
 
 // APPLICATION CONFIGURATION
 
-const APP_VERSION = "0.1.0";
+const APP_VERSION = "0.2.0";
 
 const DEFAULT_CATEGORIES = [
     "Breakfast",
@@ -30,11 +30,50 @@ const DEFAULT_LOCATIONS = [
 let currentScreen = "menu";
 let previousScreen = "menu";
 
+let appData = null;
+let selectedMealId = null;
+let editorReturnScreen = "library";
+let saving = false;
+let selectedCategoryId = null;
 
 // ICONS
 // Inline SVGs keep the app self-contained.
 
 const icons = {
+
+    up: `
+        <path d="M12 19V5"/>
+        <path d="m5 12 7-7 7 7"/>
+    `,
+
+    down: `
+        <path d="M12 5v14"/>
+        <path d="m5 12 7 7 7-7"/>
+    `,
+
+
+    plus: `
+        <path d="M12 5v14"/>
+        <path d="M5 12h14"/>
+    `,
+
+    chevron: `
+        <path d="m9 18 6-6-6-6"/>
+    `,
+
+    notes: `
+        <rect x="5" y="3" width="15" height="18" rx="2"/>
+        <path d="M9 7h7"/>
+        <path d="M9 11h7"/>
+        <path d="M9 15h4"/>
+    `,
+
+    edit: `
+        <path d="m15 5 4 4"/>
+        <path d="m4 20 4-1L20 7l-4-4L4 15z"/>
+    `,
+
+
 
     menu: `
         <path d="M3 2v7a4 4 0 0 0 8 0V2"/>
@@ -113,6 +152,107 @@ function icon(name) {
 }
 
 
+// DATA HELPERS
+
+function escapeHTML(value) {
+
+    const characters = {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    };
+
+    return String(value ?? "").replace(
+        /[&<>"']/g,
+        character => characters[character]
+    );
+}
+
+
+function createId() {
+
+    if (typeof crypto.randomUUID === "function") {
+        return crypto.randomUUID();
+    }
+
+    return Array.from(
+        crypto.getRandomValues(new Uint8Array(16)),
+        byte => byte.toString(16).padStart(2, "0")
+    ).join("");
+}
+
+
+function getMeal(id) {
+
+    return appData.meals.find(meal => meal.id === id);
+}
+
+
+function getCategoryName(id) {
+
+    const category = appData.categories.find(
+        item => item.id === id
+    );
+
+    return category ? category.name : "Uncategorized";
+}
+
+
+async function updateData(change) {
+
+    if (saving) {
+        return false;
+    }
+
+    saving = true;
+
+    try {
+
+        const updatedData = JSON.parse(
+            JSON.stringify(appData)
+        );
+
+        change(updatedData);
+
+        await Storage.save(updatedData);
+
+        appData = updatedData;
+
+        return true;
+
+    } catch (error) {
+
+        console.error("Unable to save data:", error);
+
+        alert(
+            "Your changes could not be saved. " +
+            "Please try again."
+        );
+
+        return false;
+
+    } finally {
+
+        saving = false;
+    }
+}
+
+
+function showFormError(message) {
+
+    const errorElement =
+        document.getElementById("form-error");
+
+    if (errorElement) {
+        errorElement.textContent = message;
+        errorElement.hidden = false;
+    }
+}
+
+
+
 // SCREEN COMPONENTS
 
 function emptyState(iconName, heading, message, action = "") {
@@ -131,29 +271,48 @@ function emptyState(iconName, heading, message, action = "") {
 
 // MENU SCREEN
 
+
 function renderMenu() {
 
-    const categories = DEFAULT_CATEGORIES.map(category => `
-        <section class="section">
-            <h2 class="section-title">${category}</h2>
-            <p class="empty-row">
-                Nothing on the menu yet.
-            </p>
-        </section>
-    `).join("");
+    const categories = appData.settings.hideEmptyCategories
+        ? ""
+        : appData.categories.map(category => `
+
+            <section class="section">
+
+                <h2 class="section-title">
+                    ${escapeHTML(category.name)}
+                </h2>
+
+                <p class="empty-row">
+                    Nothing on the menu yet.
+                </p>
+
+            </section>
+
+        `).join("");
 
     return `
         <section class="card eat-first">
+
             <h2 class="card-heading">
                 ${icon("clock")}
                 Eat First
             </h2>
+
             <p class="muted">
                 Nothing marked to eat first.
             </p>
+
         </section>
 
         ${categories}
+
+        ${appData.settings.hideEmptyCategories ? `
+            <p class="screen-intro">
+                Nothing on the menu yet.
+            </p>
+        ` : ""}
 
         <button class="primary-button"
                 data-go-to="library">
@@ -163,21 +322,442 @@ function renderMenu() {
 }
 
 
+
 // LIBRARY SCREEN
 
 function renderLibrary() {
-    return `
-        <p class="screen-intro">
-            Your collection of meals and snacks.
-        </p>
 
-        ${emptyState(
+    const toolbar = `
+        <div class="toolbar">
+            <p class="screen-intro">
+                Your collection of meals and snacks.
+            </p>
+
+            <button class="primary-button"
+                    data-action="add-meal">
+                ${icon("plus")}
+                Add meal
+            </button>
+        </div>
+    `;
+
+    if (appData.meals.length === 0) {
+
+        return toolbar + emptyState(
             "library",
             "Your library is empty",
-            "This is where your favorite meals and snacks will live."
-        )}
+            "Add your favorite meals and snacks to get started."
+        );
+    }
+
+    const sections = appData.categories.map(category => {
+
+        const meals = appData.meals
+            .filter(meal => meal.categoryId === category.id)
+            .sort((a, b) => a.name.localeCompare(b.name));
+
+        if (
+            meals.length === 0 &&
+            appData.settings.hideEmptyCategories
+        ) {
+            return "";
+        }
+
+        const rows = meals.map(meal => `
+
+            <button class="meal-row"
+                    data-action="view-meal"
+                    data-id="${escapeHTML(meal.id)}">
+
+                <div class="meal-info">
+
+                    <div class="meal-name">
+                        ${escapeHTML(meal.name)}
+                    </div>
+
+                    ${meal.notes ? `
+                        <div class="meal-meta">
+                            ${icon("notes")}
+                            Prep notes
+                        </div>
+                    ` : ""}
+
+                </div>
+
+                ${icon("chevron")}
+
+            </button>
+
+        `).join("");
+
+        return `
+            <section class="section">
+
+                <h2 class="section-title">
+                    ${escapeHTML(category.name)}
+                    <span class="category-count">
+                        ${meals.length}
+                    </span>
+                </h2>
+
+                ${meals.length ? `
+                    <div class="meal-list">
+                        ${rows}
+                    </div>
+                ` : `
+                    <p class="empty-row">
+                        No meals added yet.
+                    </p>
+                `}
+
+            </section>
+        `;
+
+    }).join("");
+
+    return toolbar + sections;
+}
+
+
+// MEAL DETAIL SCREEN
+
+function renderMealDetail() {
+
+    const meal = getMeal(selectedMealId);
+
+    if (!meal) {
+        return emptyState(
+            "library",
+            "Meal not found",
+            "Return to your library to select another meal."
+        );
+    }
+
+    return `
+        <div class="detail-card">
+
+            <h2 class="detail-name">
+                ${escapeHTML(meal.name)}
+            </h2>
+
+            <p class="detail-category">
+                ${escapeHTML(getCategoryName(meal.categoryId))}
+            </p>
+
+            ${meal.notes ? `
+
+                <section class="detail-notes">
+
+                    <h3 class="card-heading">
+                        ${icon("notes")}
+                        Prep notes
+                    </h3>
+
+                    <p>${escapeHTML(meal.notes)}</p>
+
+                </section>
+
+            ` : ""}
+
+        </div>
+
+        <div class="form-actions">
+
+            <button class="primary-button"
+                    data-action="edit-meal">
+                ${icon("edit")}
+                Edit meal
+            </button>
+
+            <button class="secondary-button"
+                    data-go-to="library">
+                Back to library
+            </button>
+
+        </div>
     `;
 }
+
+
+// MEAL EDITOR
+
+function renderMealEditor() {
+
+    const meal = selectedMealId
+        ? getMeal(selectedMealId)
+        : null;
+
+    const options = appData.categories.map(category => `
+
+        <option value="${escapeHTML(category.id)}"
+            ${meal?.categoryId === category.id
+                ? "selected"
+                : ""}>
+
+            ${escapeHTML(category.name)}
+
+        </option>
+
+    `).join("");
+
+    return `
+        <form id="meal-form" class="editor-form">
+
+            <div class="form-field">
+
+                <label class="form-label"
+                       for="meal-name">
+                    Meal name
+                </label>
+
+                <input class="form-input"
+                       id="meal-name"
+                       name="name"
+                       type="text"
+                       maxlength="120"
+                       placeholder="e.g. Cheese & crackers"
+                       value="${escapeHTML(meal?.name ?? "")}"
+                       required>
+
+            </div>
+
+            <div class="form-field">
+
+                <label class="form-label"
+                       for="meal-category">
+                    Category
+                </label>
+
+                <select class="form-select"
+                        id="meal-category"
+                        name="categoryId"
+                        required>
+                    ${options}
+                </select>
+
+            </div>
+
+            <div class="form-field">
+
+                <label class="form-label"
+                       for="meal-notes">
+                    Prep notes
+                    <span class="optional">(optional)</span>
+                </label>
+
+                <textarea class="form-textarea"
+                          id="meal-notes"
+                          name="notes"
+                          maxlength="4000"
+                          placeholder="Anything to remember before preparing this meal?"
+                >${escapeHTML(meal?.notes ?? "")}</textarea>
+
+                <p class="form-hint">
+                    Preparation reminders, cooking instructions,
+                    or anything else worth remembering.
+                </p>
+
+            </div>
+
+            <p id="form-error"
+               class="form-error"
+               role="alert"
+               hidden></p>
+
+            <div class="form-actions">
+
+                <button class="primary-button"
+                        type="submit">
+                    Save meal
+                </button>
+
+                <button class="text-button"
+                        type="button"
+                        data-action="cancel-editor">
+                    Cancel
+                </button>
+
+                ${meal ? `
+
+                    <button class="danger-button"
+                            type="button"
+                            data-action="delete-meal">
+                        Delete meal
+                    </button>
+
+                ` : ""}
+
+            </div>
+
+        </form>
+    `;
+}
+
+
+// SAVE MEAL
+
+async function saveMeal(form) {
+
+    if (saving) {
+        return;
+    }
+
+    const fields = new FormData(form);
+
+    const name = String(fields.get("name") ?? "").trim();
+
+    const categoryId = String(
+        fields.get("categoryId") ?? ""
+    );
+
+    const notes = String(
+        fields.get("notes") ?? ""
+    ).trim();
+
+    if (!name) {
+        showFormError("Please enter a meal name.");
+        return;
+    }
+
+    if (!appData.categories.some(
+        category => category.id === categoryId
+    )) {
+        showFormError("Please select a valid category.");
+        return;
+    }
+
+    const existingMeal = selectedMealId
+        ? getMeal(selectedMealId)
+        : null;
+
+    const meal = {
+
+        ...(existingMeal || {
+            id: createId(),
+            ingredientIds: [],
+            availabilityMode: "manual",
+            manuallyAvailable: false,
+            eatFirst: false,
+            createdAt: new Date().toISOString()
+        }),
+
+        name,
+        categoryId,
+        notes,
+        updatedAt: new Date().toISOString()
+    };
+
+    const submitButton = form.querySelector(
+        'button[type="submit"]'
+    );
+
+    submitButton.disabled = true;
+
+    const success = await updateData(data => {
+
+        const index = data.meals.findIndex(
+            item => item.id === meal.id
+        );
+
+        if (index === -1) {
+            data.meals.push(meal);
+        } else {
+            data.meals[index] = meal;
+        }
+    });
+
+    submitButton.disabled = false;
+
+    if (success) {
+        selectedMealId = meal.id;
+        navigateTo("meal-detail");
+    }
+}
+
+
+
+// MEAL DELETION SCREEN
+
+function renderMealDeletion() {
+
+    const meal = getMeal(selectedMealId);
+
+    if (!meal) {
+        return emptyState(
+            "library",
+            "Meal not found",
+            "Return to your library to select another meal."
+        );
+    }
+
+    return `
+        <div class="editor-form">
+
+            <div class="warning-card">
+
+                Delete
+                <strong>${escapeHTML(meal.name)}</strong>
+                from your library?
+
+                <p style="margin-top: 8px;">
+                    This cannot be undone.
+                </p>
+
+            </div>
+
+            <div class="form-actions">
+
+                <button class="danger-button"
+                        data-action="confirm-delete-meal">
+
+                    Delete meal
+
+                </button>
+
+                <button class="text-button"
+                        data-go-to="meal-editor">
+
+                    Cancel
+
+                </button>
+
+            </div>
+
+        </div>
+    `;
+}
+
+
+// DELETE MEAL
+
+async function deleteMeal() {
+
+    if (saving) {
+        return;
+    }
+
+    const meal = getMeal(selectedMealId);
+
+    if (!meal) {
+        return;
+    }
+
+    const success = await updateData(data => {
+
+        data.meals = data.meals.filter(
+            item => item.id !== meal.id
+        );
+    });
+
+    if (success) {
+
+        selectedMealId = null;
+
+        navigateTo("library");
+    }
+}
+
+
 
 
 // KITCHEN SCREEN
@@ -228,14 +808,18 @@ function renderSettings() {
             <h2 class="section-title">Organization</h2>
 
             <div class="settings-group">
-                <div class="settings-row">
-                    <span class="settings-row-label">
-                        Meal categories
-                    </span>
-                    <span class="settings-row-detail">
-                        Coming soon
-                    </span>
-                </div>
+                
+<button class="settings-row settings-link"
+        data-go-to="categories">
+
+    <span class="settings-row-label">
+        Meal categories
+    </span>
+
+    ${icon("chevron")}
+
+</button>
+
 
                 <div class="settings-row">
                     <span class="settings-row-label">
@@ -304,28 +888,612 @@ function renderSettings() {
 }
 
 
+
+// ========================================
+// CATEGORY MANAGEMENT
+// ========================================
+
+function getCategory(id) {
+
+    return appData.categories.find(
+        category => category.id === id
+    );
+}
+
+
+function countCategoryMeals(id) {
+
+    return appData.meals.filter(
+        meal => meal.categoryId === id
+    ).length;
+}
+
+
+// CATEGORY LIST
+
+function renderCategories() {
+
+    const rows = appData.categories.map(
+        (category, index) => {
+
+            const count = countCategoryMeals(category.id);
+
+            return `
+                <div class="organization-row">
+
+                    <div class="organization-info">
+
+                        <div class="organization-name">
+                            ${escapeHTML(category.name)}
+                        </div>
+
+                        <div class="organization-count">
+                            ${count}
+                            ${count === 1 ? "meal" : "meals"}
+                        </div>
+
+                    </div>
+
+                    <div class="organization-actions">
+
+                        <button class="small-icon-button"
+                                data-action="move-category-up"
+                                data-id="${escapeHTML(category.id)}"
+                                aria-label="Move ${escapeHTML(category.name)} up"
+                                ${index === 0 ? "disabled" : ""}>
+
+                            ${icon("up")}
+
+                        </button>
+
+                        <button class="small-icon-button"
+                                data-action="move-category-down"
+                                data-id="${escapeHTML(category.id)}"
+                                aria-label="Move ${escapeHTML(category.name)} down"
+                                ${index === appData.categories.length - 1
+                                    ? "disabled"
+                                    : ""}>
+
+                            ${icon("down")}
+
+                        </button>
+
+                        <button class="small-icon-button"
+                                data-action="edit-category"
+                                data-id="${escapeHTML(category.id)}"
+                                aria-label="Edit ${escapeHTML(category.name)}">
+
+                            ${icon("edit")}
+
+                        </button>
+
+                    </div>
+
+                </div>
+            `;
+        }
+    ).join("");
+
+    return `
+        <p class="screen-intro">
+            Organize your library and choose the order
+            categories appear on your menu.
+        </p>
+
+        <div class="organization-list">
+            ${rows}
+        </div>
+
+        <div class="form-actions">
+
+            <button class="primary-button"
+                    data-action="add-category">
+
+                ${icon("plus")}
+                Add category
+
+            </button>
+
+        </div>
+
+        <section class="section"
+                 style="margin-top: 28px;">
+
+            <h2 class="section-title">Display</h2>
+
+            <div class="card">
+
+                <label class="checkbox-row">
+
+                    <input type="checkbox"
+                           id="hide-empty-categories"
+                           ${appData.settings.hideEmptyCategories
+                               ? "checked"
+                               : ""}>
+
+                    <span>Hide empty categories</span>
+
+                </label>
+
+                <p class="form-hint">
+                    Applies to your Menu and Library,
+                    not category management.
+                </p>
+
+            </div>
+
+        </section>
+    `;
+}
+
+
+// CATEGORY EDITOR
+
+function renderCategoryEditor() {
+
+    const category = selectedCategoryId
+        ? getCategory(selectedCategoryId)
+        : null;
+
+    const isLastCategory =
+        appData.categories.length === 1;
+
+    return `
+        <form id="category-form" class="editor-form">
+
+            <div class="form-field">
+
+                <label class="form-label"
+                       for="category-name">
+
+                    Category name
+
+                </label>
+
+                <input class="form-input"
+                       id="category-name"
+                       name="name"
+                       type="text"
+                       maxlength="60"
+                       placeholder="e.g. Desserts"
+                       value="${escapeHTML(category?.name ?? "")}"
+                       required>
+
+            </div>
+
+            ${category ? `
+                <p class="form-hint">
+                    Renaming this category will not
+                    affect the meals assigned to it.
+                </p>
+            ` : ""}
+
+            <p id="form-error"
+               class="form-error"
+               role="alert"
+               hidden></p>
+
+            <div class="form-actions">
+
+                <button class="primary-button"
+                        type="submit">
+
+                    Save category
+
+                </button>
+
+                <button class="text-button"
+                        type="button"
+                        data-go-to="categories">
+
+                    Cancel
+
+                </button>
+
+                ${category ? `
+
+                    <button class="danger-button"
+                            type="button"
+                            data-action="delete-category"
+                            ${isLastCategory ? "disabled" : ""}>
+
+                        Delete category
+
+                    </button>
+
+                    ${isLastCategory ? `
+                        <p class="form-hint">
+                            You must keep at least one category.
+                        </p>
+                    ` : ""}
+
+                ` : ""}
+
+            </div>
+
+        </form>
+    `;
+}
+
+
+// SAVE CATEGORY
+
+async function saveCategory(form) {
+
+    if (saving) {
+        return;
+    }
+
+    const fields = new FormData(form);
+
+    const name = String(
+        fields.get("name") ?? ""
+    ).trim();
+
+    if (!name) {
+        showFormError("Please enter a category name.");
+        return;
+    }
+
+    const duplicate = appData.categories.some(
+        category =>
+            category.id !== selectedCategoryId &&
+            category.name.toLowerCase() === name.toLowerCase()
+    );
+
+    if (duplicate) {
+        showFormError("A category with that name already exists.");
+        return;
+    }
+
+    const categoryId =
+        selectedCategoryId || createId();
+
+    const success = await updateData(data => {
+
+        const category = data.categories.find(
+            item => item.id === categoryId
+        );
+
+        if (category) {
+
+            category.name = name;
+
+        } else {
+
+            data.categories.push({
+                id: categoryId,
+                name
+            });
+        }
+    });
+
+    if (success) {
+
+        selectedCategoryId = null;
+
+        navigateTo("categories");
+    }
+}
+
+
+// REORDER CATEGORIES
+
+async function moveCategory(id, direction) {
+
+    if (saving) {
+        return;
+    }
+
+    const index = appData.categories.findIndex(
+        category => category.id === id
+    );
+
+    const target = index + direction;
+
+    if (
+        index < 0 ||
+        target < 0 ||
+        target >= appData.categories.length
+    ) {
+        return;
+    }
+
+    const scrollPosition =
+        document.getElementById("screen-content").scrollTop;
+
+    const success = await updateData(data => {
+
+        const [category] =
+            data.categories.splice(index, 1);
+
+        data.categories.splice(target, 0, category);
+    });
+
+    if (success) {
+
+        navigateTo("categories");
+
+        document.getElementById(
+            "screen-content"
+        ).scrollTop = scrollPosition;
+    }
+}
+
+
+// CATEGORY DELETION SCREEN
+
+function renderCategoryDeletion() {
+
+    const category = getCategory(selectedCategoryId);
+
+    if (!category || appData.categories.length <= 1) {
+
+        return `
+            <p class="form-error">
+                This category cannot be deleted.
+            </p>
+
+            <button class="secondary-button"
+                    data-go-to="categories">
+                Back to categories
+            </button>
+        `;
+    }
+
+    const count = countCategoryMeals(category.id);
+
+    const options = appData.categories
+        .filter(item => item.id !== category.id)
+        .map(item => `
+
+            <option value="${escapeHTML(item.id)}">
+                ${escapeHTML(item.name)}
+            </option>
+
+        `).join("");
+
+    return `
+        <form id="delete-category-form"
+              class="editor-form">
+
+            <div class="warning-card">
+
+                Delete the category
+                <strong>${escapeHTML(category.name)}</strong>?
+
+                ${count > 0 ? `
+
+                    <p style="margin-top: 8px;">
+                        This category contains ${count}
+                        ${count === 1 ? "meal" : "meals"}.
+                        Choose another category for them below.
+                        Your meals will not be deleted.
+                    </p>
+
+                ` : `
+
+                    <p style="margin-top: 8px;">
+                        This category contains no meals.
+                    </p>
+
+                `}
+
+            </div>
+
+            ${count > 0 ? `
+
+                <div class="form-field">
+
+                    <label class="form-label"
+                           for="destination-category">
+
+                        Move meals to
+
+                    </label>
+
+                    <select class="form-select"
+                            id="destination-category"
+                            name="destination"
+                            required>
+
+                        <option value="">
+                            Select a category
+                        </option>
+
+                        ${options}
+
+                    </select>
+
+                </div>
+
+            ` : ""}
+
+            <p id="form-error"
+               class="form-error"
+               role="alert"
+               hidden></p>
+
+            <div class="form-actions">
+
+                <button class="danger-button"
+                        type="submit">
+
+                    Delete category
+
+                </button>
+
+                <button class="text-button"
+                        type="button"
+                        data-go-to="category-editor">
+
+                    Cancel
+
+                </button>
+
+            </div>
+
+        </form>
+    `;
+}
+
+
+// DELETE CATEGORY AND PRESERVE MEALS
+
+async function deleteCategory(form) {
+
+    if (saving) {
+        return;
+    }
+
+    const category = getCategory(selectedCategoryId);
+
+    if (!category || appData.categories.length <= 1) {
+        return;
+    }
+
+    const fields = new FormData(form);
+
+    const destination = String(
+        fields.get("destination") ?? ""
+    );
+
+    const count = countCategoryMeals(category.id);
+
+    if (count > 0) {
+
+        const validDestination = appData.categories.some(
+            item =>
+                item.id === destination &&
+                item.id !== category.id
+        );
+
+        if (!validDestination) {
+
+            showFormError(
+                "Please choose a category for the existing meals."
+            );
+
+            return;
+        }
+    }
+
+    const success = await updateData(data => {
+
+        data.meals.forEach(meal => {
+
+            if (meal.categoryId === category.id) {
+
+                meal.categoryId = destination;
+
+                meal.updatedAt =
+                    new Date().toISOString();
+            }
+        });
+
+        data.categories = data.categories.filter(
+            item => item.id !== category.id
+        );
+    });
+
+    if (success) {
+
+        selectedCategoryId = null;
+
+        navigateTo("categories");
+    }
+}
+
+
+// DISPLAY PREFERENCES
+
+async function handleScreenChange(event) {
+
+    if (event.target.id !== "hide-empty-categories") {
+        return;
+    }
+
+    const checkbox = event.target;
+
+    const checked = checkbox.checked;
+
+    checkbox.disabled = true;
+
+    const success = await updateData(data => {
+
+        data.settings.hideEmptyCategories = checked;
+    });
+
+    checkbox.checked = success
+        ? checked
+        : appData.settings.hideEmptyCategories;
+
+    checkbox.disabled = false;
+}
+
+
+
+
 // SCREEN REGISTRY
 
 const screens = {
+
     menu: {
         title: "On the Menu",
         render: renderMenu
     },
+
     library: {
         title: "Library",
         render: renderLibrary
     },
+
     kitchen: {
         title: "Kitchen",
         render: renderKitchen
     },
+
     groceries: {
         title: "Groceries",
         render: renderGroceries
     },
+
     settings: {
         title: "Settings",
         render: renderSettings
+    },
+
+    "meal-detail": {
+        title: "Meal details",
+        render: renderMealDetail,
+        parentTab: "library"
+    },
+
+    "meal-editor": {
+        title: "Meal editor",
+        render: renderMealEditor,
+        parentTab: "library"
+    },
+
+"meal-delete": {
+    title: "Delete meal",
+    render: renderMealDeletion,
+    parentTab: "library"
+},
+
+    categories: {
+        title: "Meal categories",
+        render: renderCategories
+    },
+
+    "category-editor": {
+        title: "Category editor",
+        render: renderCategoryEditor
+    },
+
+    "category-delete": {
+        title: "Delete category",
+        render: renderCategoryDeletion
     }
 };
 
@@ -334,95 +1502,362 @@ const screens = {
 
 function navigateTo(screenName) {
 
+    if (saving) {
+        return;
+    }
+
     if (!Object.hasOwn(screens, screenName)) {
         return;
     }
 
-    if (screenName === "settings" &&
-        currentScreen !== "settings") {
+    const settingsScreens = [
+        "settings",
+        "categories",
+        "category-editor",
+        "category-delete"
+    ];
+
+    if (
+        screenName === "settings" &&
+        !settingsScreens.includes(currentScreen)
+    ) {
         previousScreen = currentScreen;
     }
 
     currentScreen = screenName;
 
     const screen = screens[screenName];
-    const content = document.getElementById("screen-content");
+
+    const content =
+        document.getElementById("screen-content");
+
     const settingsButton =
         document.getElementById("settings-button");
 
-    document.getElementById("screen-title").textContent =
-        screen.title;
+    const title =
+        document.getElementById("screen-title");
+
+    if (screenName === "meal-editor") {
+
+        title.textContent =
+            selectedMealId ? "Edit meal" : "Add meal";
+
+    } else if (screenName === "category-editor") {
+
+        title.textContent =
+            selectedCategoryId
+                ? "Edit category"
+                : "Add category";
+
+    } else {
+
+        title.textContent = screen.title;
+    }
 
     content.innerHTML = screen.render();
+
     content.scrollTop = 0;
+
+    const activeTab = screen.parentTab || screenName;
 
     document.querySelectorAll(".tab").forEach(tab => {
 
-        const isActive = tab.dataset.screen === screenName;
+        const isActive =
+            tab.dataset.screen === activeTab;
 
         tab.classList.toggle("active", isActive);
 
         if (isActive) {
+
             tab.setAttribute("aria-current", "page");
+
         } else {
+
             tab.removeAttribute("aria-current");
         }
     });
 
-    const inSettings = screenName === "settings";
+    
+const isSubscreen = [
+    "settings",
+    "meal-detail",
+    "meal-editor",
+    "meal-delete",
+    "categories",
+    "category-editor",
+    "category-delete"
+].includes(screenName);
+
 
     settingsButton.innerHTML =
-        icon(inSettings ? "back" : "settings");
+        icon(isSubscreen ? "back" : "settings");
 
     settingsButton.setAttribute(
         "aria-label",
-        inSettings ? "Back to previous screen" : "Settings"
+        isSubscreen ? "Go back" : "Settings"
     );
+}
+
+
+// BACK NAVIGATION
+
+function handleBackButton() {
+
+    if (currentScreen === "settings") {
+
+        navigateTo(previousScreen);
+
+    } else if (currentScreen === "meal-editor") {
+
+        navigateTo(editorReturnScreen);
+
+    
+} else if (currentScreen === "meal-delete") {
+
+    navigateTo("meal-editor");
+
+} else if (currentScreen === "meal-detail") {
+
+    navigateTo("library");
+
+
+    } else if (currentScreen === "categories") {
+
+        navigateTo("settings");
+
+    } else if (currentScreen === "category-editor") {
+
+        navigateTo("categories");
+
+    } else if (currentScreen === "category-delete") {
+
+        navigateTo("category-editor");
+
+    } else {
+
+        navigateTo("settings");
+    }
+}
+
+
+// SCREEN ACTIONS
+
+function handleScreenClick(event) {
+
+    if (saving) {
+        return;
+    }
+
+    const button = event.target.closest(
+        "[data-action], [data-go-to]"
+    );
+
+    if (!button || button.disabled) {
+        return;
+    }
+
+    if (button.dataset.goTo) {
+
+        navigateTo(button.dataset.goTo);
+
+        return;
+    }
+
+    switch (button.dataset.action) {
+
+        case "add-meal":
+
+            selectedMealId = null;
+            editorReturnScreen = "library";
+            navigateTo("meal-editor");
+
+            break;
+
+        case "view-meal":
+
+            selectedMealId = button.dataset.id;
+            navigateTo("meal-detail");
+
+            break;
+
+        case "edit-meal":
+
+            editorReturnScreen = "meal-detail";
+            navigateTo("meal-editor");
+
+            break;
+
+        case "cancel-editor":
+
+            navigateTo(editorReturnScreen);
+
+            break;
+
+
+case "delete-meal":
+
+    navigateTo("meal-delete");
+
+    break;
+
+case "confirm-delete-meal":
+
+    deleteMeal();
+
+    break;
+
+
+        case "add-category":
+
+            selectedCategoryId = null;
+            navigateTo("category-editor");
+
+            break;
+
+        case "edit-category":
+
+            selectedCategoryId = button.dataset.id;
+            navigateTo("category-editor");
+
+            break;
+
+        case "move-category-up":
+
+            moveCategory(button.dataset.id, -1);
+
+            break;
+
+        case "move-category-down":
+
+            moveCategory(button.dataset.id, 1);
+
+            break;
+
+        case "delete-category":
+
+            navigateTo("category-delete");
+
+            break;
+    }
+}
+
+
+// FORM SUBMISSIONS
+
+function handleFormSubmit(event) {
+
+    if (event.target.id === "meal-form") {
+
+        event.preventDefault();
+
+        saveMeal(event.target);
+
+    } else if (event.target.id === "category-form") {
+
+        event.preventDefault();
+
+        saveCategory(event.target);
+
+    } else if (
+        event.target.id === "delete-category-form"
+    ) {
+
+        event.preventDefault();
+
+        deleteCategory(event.target);
+    }
 }
 
 
 // INITIALIZATION
 
-function initializeApp() {
+async function initializeApp() {
 
-    // Insert navigation icons.
+    const content =
+        document.getElementById("screen-content");
+
+    const settingsButton =
+        document.getElementById("settings-button");
+
+    const tabs =
+        document.querySelectorAll(".tab");
+
+    tabs.forEach(tab => {
+
+        tab.disabled = true;
+    });
+
+    settingsButton.disabled = true;
+
+    content.innerHTML = `
+        <p class="screen-intro">
+            Opening your kitchen...
+        </p>
+    `;
+
     document.querySelectorAll("[data-icon]").forEach(element => {
+
         element.innerHTML = icon(element.dataset.icon);
     });
 
-    // Connect bottom navigation.
-    document.querySelectorAll(".tab").forEach(tab => {
+    try {
+
+        appData = await Storage.initialize();
+
+    } catch (error) {
+
+        console.error(
+            "Database initialization failed:",
+            error
+        );
+
+        content.innerHTML = `
+            <div class="form-error" role="alert">
+                On the Menu could not open its local database.
+                Please reload the app and try again.
+            </div>
+        `;
+
+        return;
+    }
+
+    tabs.forEach(tab => {
+
+        tab.disabled = false;
+
         tab.addEventListener("click", () => {
+
             navigateTo(tab.dataset.screen);
         });
     });
 
-    // Connect Settings and its back button.
-    document.getElementById("settings-button")
-        .addEventListener("click", () => {
+    settingsButton.disabled = false;
 
-            if (currentScreen === "settings") {
-                navigateTo(previousScreen);
-            } else {
-                navigateTo("settings");
-            }
-        });
+    settingsButton.addEventListener(
+        "click",
+        handleBackButton
+    );
 
-    // Handle navigation buttons inside screen content.
-    document.getElementById("screen-content")
-        .addEventListener("click", event => {
+    content.addEventListener(
+        "click",
+        handleScreenClick
+    );
 
-            const button = event.target.closest("[data-go-to]");
+    content.addEventListener(
+        "submit",
+        handleFormSubmit
+    );
 
-            if (button) {
-                navigateTo(button.dataset.goTo);
-            }
-        });
+    content.addEventListener(
+        "change",
+        handleScreenChange
+    );
 
-    // Open the Menu screen.
     navigateTo("menu");
 
-    console.info(`On the Menu ${APP_VERSION} initialized.`);
+    console.info(
+        `On the Menu ${APP_VERSION} initialized.`
+    );
 }
 
 initializeApp();
