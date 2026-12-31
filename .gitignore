@@ -1,0 +1,25 @@
+
+# macOS system files
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Local editor settings
+.vscode/
+
+# Personal data and backups
+backups/
+data/
+*.backup
+*.backup.json
+on-the-menu-backup*.json
+
+# Credentials and environment files
+.env
+.env.*
+*.pem
+*.key
+
+# Temporary files
+*.tmp
+*.log
