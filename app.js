@@ -9,7 +9,7 @@
 
 // APPLICATION CONFIGURATION
 
-const APP_VERSION = "0.3.0";
+const APP_VERSION = "0.4.0";
 
 const DEFAULT_CATEGORIES = [
     "Breakfast",
@@ -450,7 +450,7 @@ function renderMealDetail() {
             <p class="detail-category">
                 ${escapeHTML(getCategoryName(meal.categoryId))}
             </p>
-
+${renderMealIngredients(meal)}
             ${meal.notes ? `
 
                 <section class="detail-notes">
@@ -485,6 +485,593 @@ function renderMealDetail() {
     `;
 }
 
+
+// ========================================
+// MEAL INGREDIENT LINKING
+// ========================================
+
+function getLinkedIngredients(meal) {
+
+    const ids = meal?.ingredientIds ?? [];
+
+    return appData.ingredients
+        .filter(item => ids.includes(item.id))
+        .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+
+function renderIngredientStatus(ingredient) {
+
+    return `
+        <span class="ingredient-status
+                     ${ingredient.inStock
+                         ? "in-stock"
+                         : "out-of-stock"}">
+
+            ${ingredient.inStock ? "In stock" : "Out"}
+
+        </span>
+    `;
+}
+
+
+function renderLinkedIngredientRows(ingredients) {
+
+    return ingredients.map(item => `
+
+        <div class="linked-ingredient-row">
+
+            <span class="linked-ingredient-name">
+                ${escapeHTML(item.name)}
+            </span>
+
+            ${renderIngredientStatus(item)}
+
+        </div>
+
+    `).join("");
+}
+
+
+function renderSelectedIngredients(ids) {
+
+    const ingredients = appData.ingredients
+        .filter(item => ids.includes(item.id))
+        .sort((a, b) => a.name.localeCompare(b.name));
+
+    return `
+        <p class="selected-ingredients-heading">
+
+            ${ingredients.length}
+            ${ingredients.length === 1
+                ? "ingredient"
+                : "ingredients"}
+            selected
+
+        </p>
+
+        ${ingredients.length
+            ? renderLinkedIngredientRows(ingredients)
+            : `
+                <p class="form-hint">
+                    No ingredients linked to this meal.
+                </p>
+            `}
+    `;
+}
+
+
+// INGREDIENT PICKER
+
+function renderIngredientPicker(meal) {
+
+    const selectedIds = meal?.ingredientIds ?? [];
+
+    const groups = appData.locations.map(location => {
+
+        const ingredients = appData.ingredients
+            .filter(item => item.locationId === location.id)
+            .sort((a, b) => a.name.localeCompare(b.name));
+
+        if (!ingredients.length) {
+            return "";
+        }
+
+        const choices = ingredients.map(item => `
+
+            <div class="ingredient-choice">
+
+                <label class="checkbox-row">
+
+                    <input type="checkbox"
+                           name="ingredientIds"
+                           value="${escapeHTML(item.id)}"
+                           ${selectedIds.includes(item.id)
+                               ? "checked"
+                               : ""}>
+
+                    <span>
+                        ${escapeHTML(item.name)}
+                    </span>
+
+                </label>
+
+                ${renderIngredientStatus(item)}
+
+            </div>
+
+        `).join("");
+
+        return `
+            <section class="picker-location">
+
+                <h4 class="picker-location-title">
+                    ${escapeHTML(location.name)}
+                </h4>
+
+                ${choices}
+
+            </section>
+        `;
+
+    }).join("");
+
+    return `
+        <div class="ingredient-picker"
+     id="meal-ingredient-picker">
+
+            <div class="form-field">
+
+                <h3 class="form-label">
+
+                    Ingredients
+                    <span class="optional">(optional)</span>
+
+                </h3>
+
+                <p class="form-hint">
+                    Select the ingredients needed for this meal.
+                </p>
+
+            </div>
+
+            <div class="selected-ingredients"
+                 id="selected-ingredients"
+                 aria-live="polite">
+
+                ${renderSelectedIngredients(selectedIds)}
+
+            </div>
+
+            ${appData.ingredients.length ? `
+
+                <details>
+
+                    <summary>
+                        Choose kitchen ingredients
+                    </summary>
+
+                    <div class="picker-content">
+                        ${groups}
+                    </div>
+
+                </details>
+
+            ` : `
+
+                <p class="form-hint">
+                    Your kitchen is empty.
+                    Create an ingredient below to get started.
+                </p>
+
+            `}
+<button class="secondary-button ingredient-create-button"
+        type="button"
+        data-action="open-inline-ingredient">
+
+    ${icon("plus")}
+    Create new ingredient
+
+</button>
+
+<div id="inline-ingredient-container"
+     hidden></div>
+
+<p id="ingredient-picker-message"
+   class="ingredient-picker-message"
+   role="status"
+   hidden></p>
+        </div>
+    `;
+}
+
+
+// UPDATE INGREDIENT SELECTION PREVIEW
+
+function updateIngredientSelection(form) {
+
+    const selectedIds = Array.from(
+
+        form.querySelectorAll(
+            'input[name="ingredientIds"]:checked'
+        ),
+
+        input => input.value
+    );
+
+    const summary = document.getElementById(
+        "selected-ingredients"
+    );
+
+    if (summary) {
+
+        summary.innerHTML =
+            renderSelectedIngredients(selectedIds);
+    }
+}
+
+
+// INGREDIENTS IN MEAL DETAILS
+
+function renderMealIngredients(meal) {
+
+    const ingredients = getLinkedIngredients(meal);
+
+    if (!ingredients.length) {
+        return "";
+    }
+
+    return `
+        <section class="detail-ingredients">
+
+            <h3 class="card-heading">
+                Ingredients
+            </h3>
+
+            ${ingredients.map(item => `
+
+                <div class="linked-ingredient-row">
+
+                    ${icon(item.inStock ? "check" : "circle")}
+
+                    <span class="linked-ingredient-name">
+                        ${escapeHTML(item.name)}
+                    </span>
+
+                    ${renderIngredientStatus(item)}
+
+                </div>
+
+            `).join("")}
+
+        </section>
+    `;
+}
+
+// ========================================
+// INLINE INGREDIENT CREATION
+// ========================================
+
+function openInlineIngredient() {
+
+    const container = document.getElementById(
+        "inline-ingredient-container"
+    );
+
+    const openButton = document.querySelector(
+        '[data-action="open-inline-ingredient"]'
+    );
+
+    const message = document.getElementById(
+        "ingredient-picker-message"
+    );
+
+    if (!container || !openButton) {
+        return;
+    }
+
+    const options = appData.locations.map(location => `
+
+        <option value="${escapeHTML(location.id)}">
+            ${escapeHTML(location.name)}
+        </option>
+
+    `).join("");
+
+    container.innerHTML = `
+
+        <div class="inline-ingredient-panel">
+
+            <h4 class="inline-ingredient-heading">
+                New ingredient
+            </h4>
+
+            <div class="form-field">
+
+                <label class="form-label"
+                       for="inline-ingredient-name">
+
+                    Ingredient name
+
+                </label>
+
+                <input class="form-input"
+                       id="inline-ingredient-name"
+                       type="text"
+                       maxlength="120"
+                       placeholder="e.g. Honey">
+
+            </div>
+
+            <div class="form-field">
+
+                <label class="form-label"
+                       for="inline-ingredient-location">
+
+                    Kitchen location
+
+                </label>
+
+                <select class="form-select"
+                        id="inline-ingredient-location">
+
+                    ${options}
+
+                </select>
+
+            </div>
+
+            <label class="checkbox-row">
+
+                <input type="checkbox"
+                       id="inline-ingredient-stock"
+                       checked>
+
+                Currently in stock
+
+            </label>
+
+            <p class="form-hint">
+                This ingredient will be saved to your
+                Kitchen immediately.
+            </p>
+
+            <p id="inline-ingredient-error"
+               class="form-error"
+               role="alert"
+               hidden></p>
+
+            <div class="form-actions">
+
+                <button class="primary-button"
+                        type="button"
+                        data-action="save-inline-ingredient">
+
+                    Add to kitchen &amp; meal
+
+                </button>
+
+                <button class="text-button"
+                        type="button"
+                        data-action="cancel-inline-ingredient">
+
+                    Cancel
+
+                </button>
+
+            </div>
+
+        </div>
+    `;
+
+    container.hidden = false;
+    openButton.hidden = true;
+
+    if (message) {
+        message.hidden = true;
+    }
+
+    document.getElementById(
+        "inline-ingredient-name"
+    ).focus();
+}
+
+
+function closeInlineIngredient() {
+
+    const container = document.getElementById(
+        "inline-ingredient-container"
+    );
+
+    const openButton = document.querySelector(
+        '[data-action="open-inline-ingredient"]'
+    );
+
+    if (container) {
+
+        container.innerHTML = "";
+        container.hidden = true;
+    }
+
+    if (openButton) {
+
+        openButton.hidden = false;
+        openButton.focus();
+    }
+}
+
+
+function showInlineIngredientError(message) {
+
+    const error = document.getElementById(
+        "inline-ingredient-error"
+    );
+
+    if (error) {
+
+        error.textContent = message;
+        error.hidden = false;
+    }
+}
+async function saveInlineIngredient() {
+
+    if (saving) {
+        return;
+    }
+
+    const nameInput = document.getElementById(
+        "inline-ingredient-name"
+    );
+
+    const locationInput = document.getElementById(
+        "inline-ingredient-location"
+    );
+
+    const stockInput = document.getElementById(
+        "inline-ingredient-stock"
+    );
+
+    const form = document.getElementById("meal-form");
+
+    const picker = document.getElementById(
+        "meal-ingredient-picker"
+    );
+
+    if (
+        !nameInput ||
+        !locationInput ||
+        !stockInput ||
+        !form ||
+        !picker
+    ) {
+        return;
+    }
+
+    const name = nameInput.value.trim();
+    const locationId = locationInput.value;
+    const inStock = stockInput.checked;
+
+    if (!name) {
+
+        showInlineIngredientError(
+            "Please enter an ingredient name."
+        );
+
+        return;
+    }
+
+    if (!appData.locations.some(
+        location => location.id === locationId
+    )) {
+
+        showInlineIngredientError(
+            "Please select a valid kitchen location."
+        );
+
+        return;
+    }
+
+    const duplicate = appData.ingredients.some(
+        item =>
+            item.name.toLowerCase() === name.toLowerCase()
+    );
+
+    if (duplicate) {
+
+        showInlineIngredientError(
+            "This ingredient already exists in your kitchen. " +
+            "Select it from your existing ingredients instead."
+        );
+
+        return;
+    }
+
+    const selectedIds = Array.from(
+
+        form.querySelectorAll(
+            'input[name="ingredientIds"]:checked'
+        ),
+
+        input => input.value
+    );
+
+    const pickerWasOpen =
+        picker.querySelector("details")?.open ?? false;
+
+    const ingredient = {
+
+        id: createId(),
+        name,
+        locationId,
+        inStock,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+    };
+
+    const controls = Array.from(
+        form.querySelectorAll(
+            "input, select, textarea, button"
+        )
+    ).map(element => ({
+        element,
+        wasDisabled: element.disabled
+    }));
+
+    controls.forEach(({ element }) => {
+
+        element.disabled = true;
+    });
+
+    const success = await updateData(data => {
+
+        data.ingredients.push(ingredient);
+    });
+
+    controls.forEach(({ element, wasDisabled }) => {
+
+        element.disabled = wasDisabled;
+    });
+
+    if (!success) {
+        return;
+    }
+
+    selectedIds.push(ingredient.id);
+
+    picker.outerHTML = renderIngredientPicker({
+        ingredientIds: selectedIds
+    });
+
+    const updatedPicker = document.getElementById(
+        "meal-ingredient-picker"
+    );
+
+    const details = updatedPicker.querySelector(
+        "details"
+    );
+
+    if (details) {
+
+        details.open = pickerWasOpen;
+    }
+
+    const message = document.getElementById(
+        "ingredient-picker-message"
+    );
+
+    if (message) {
+
+        message.textContent =
+            ingredient.name +
+            " added to your kitchen and selected for this meal.";
+
+        message.hidden = false;
+    }
+
+    updatedPicker.querySelector(
+        '[data-action="open-inline-ingredient"]'
+    )?.focus();
+}
 
 // MEAL EDITOR
 
@@ -543,7 +1130,7 @@ function renderMealEditor() {
                 </select>
 
             </div>
-
+${renderIngredientPicker(meal)}
             <div class="form-field">
 
                 <label class="form-label"
@@ -621,6 +1208,14 @@ async function saveMeal(form) {
         fields.get("notes") ?? ""
     ).trim();
 
+const ingredientIds = [
+    ...new Set(
+        fields.getAll("ingredientIds").map(String)
+    )
+].filter(id =>
+    appData.ingredients.some(item => item.id === id)
+);
+
     if (!name) {
         showFormError("Please enter a meal name.");
         return;
@@ -648,10 +1243,13 @@ async function saveMeal(form) {
             createdAt: new Date().toISOString()
         }),
 
-        name,
-        categoryId,
-        notes,
-        updatedAt: new Date().toISOString()
+
+name,
+categoryId,
+notes,
+ingredientIds,
+updatedAt: new Date().toISOString()
+
     };
 
     const submitButton = form.querySelector(
@@ -1511,9 +2109,20 @@ async function deleteCategory(form) {
 
 async function handleScreenChange(event) {
 
-    if (event.target.id !== "hide-empty-categories") {
-        return;
-    }
+
+if (
+event.target.name === "ingredientIds" &&
+event.target.form?.id === "meal-form"
+) {
+
+updateIngredientSelection(event.target.form);
+
+return;
+}
+
+if (event.target.id !== "hide-empty-categories") {
+return;
+}
 
     const checkbox = event.target;
 
@@ -1547,6 +2156,16 @@ function getIngredient(id) {
     );
 }
 
+function getMealsUsingIngredient(id) {
+
+    return appData.meals
+        .filter(meal =>
+            meal.ingredientIds?.includes(id)
+        )
+        .sort((a, b) =>
+            a.name.localeCompare(b.name)
+        );
+}
 
 // INGREDIENT EDITOR
 
@@ -1843,6 +2462,76 @@ function renderIngredientDeletion() {
         );
     }
 
+    const linkedMeals = getMealsUsingIngredient(
+        ingredient.id
+    );
+
+    if (linkedMeals.length > 0) {
+
+        const rows = linkedMeals.map(meal => `
+
+            <div class="empty-row">
+
+                ${escapeHTML(meal.name)}
+
+            </div>
+
+        `).join("");
+
+        return `
+            <div class="editor-form">
+
+                <div class="warning-card">
+
+                    <strong>
+                        ${escapeHTML(ingredient.name)}
+                        cannot be deleted yet.
+                    </strong>
+
+                    <p style="margin-top: 8px;">
+
+                        This ingredient is linked to
+                        ${linkedMeals.length}
+                        ${linkedMeals.length === 1
+                            ? "meal"
+                            : "meals"}.
+
+                    </p>
+
+                </div>
+
+                <div class="card">
+
+                    <h3 class="card-heading">
+                        Linked meals
+                    </h3>
+
+                    ${rows}
+
+                </div>
+
+                <p class="form-hint">
+                    Remove this ingredient from these
+                    meals before deleting it.
+                    You can still mark it as out of stock
+                    without removing any meal links.
+                </p>
+
+                <div class="form-actions">
+
+                    <button class="primary-button"
+                            data-go-to="ingredient-editor">
+
+                        Back to ingredient
+
+                    </button>
+
+                </div>
+
+            </div>
+        `;
+    }
+
     return `
         <div class="editor-form">
 
@@ -1897,18 +2586,16 @@ async function deleteIngredient() {
         return;
     }
 
-    const linkedMeals = appData.meals.some(
-        meal => meal.ingredientIds?.includes(ingredient.id)
-    );
+const linkedMeals = getMealsUsingIngredient(
+    ingredient.id
+);
 
-    if (linkedMeals) {
+if (linkedMeals.length > 0) {
 
-        alert(
-            "This ingredient is linked to a meal and cannot be deleted."
-        );
+    navigateTo("ingredient-delete");
 
-        return;
-    }
+    return;
+}
 
     const success = await updateData(data => {
 
@@ -2746,6 +3433,23 @@ function handleScreenClick(event) {
     }
 
     switch (button.dataset.action) {
+            case "open-inline-ingredient":
+
+        openInlineIngredient();
+
+        break;
+
+    case "cancel-inline-ingredient":
+
+        closeInlineIngredient();
+
+        break;
+
+    case "save-inline-ingredient":
+
+        saveInlineIngredient();
+
+        break;
 
     case "add-location":
 
@@ -2921,10 +3625,22 @@ if (event.target.id === "location-form") {
 
 } else if (event.target.id === "meal-form") {
 
+    event.preventDefault();
 
-        event.preventDefault();
+    const inlineContainer = document.getElementById(
+        "inline-ingredient-container"
+    );
 
-        saveMeal(event.target);
+    if (inlineContainer && !inlineContainer.hidden) {
+
+        showInlineIngredientError(
+            "Add or cancel the new ingredient before saving your meal."
+        );
+
+        return;
+    }
+
+    saveMeal(event.target);
 
     } else if (event.target.id === "category-form") {
 
