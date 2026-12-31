@@ -3,58 +3,61 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="light">
     <meta name="theme-color" content="#FAF8F3">
     <title>On the Menu</title>
-    <style>
-        :root {
-            color-scheme: light;
-        }
-
-        body {
-            margin: 0;
-            padding: 32px 24px;
-            background: #FAF8F3;
-            color: #263C3D;
-            font-family: -apple-system, BlinkMacSystemFont,
-                         "Segoe UI", sans-serif;
-        }
-
-        main {
-            max-width: 480px;
-            margin: 0 auto;
-        }
-
-        h1 {
-            color: #205B5D;
-            font-size: 32px;
-            letter-spacing: -1px;
-        }
-
-        .message {
-            background: #DDEBE9;
-            padding: 24px;
-            border-radius: 16px;
-            line-height: 1.6;
-        }
-
-        .footer {
-            color: #526967;
-            font-size: 14px;
-            margin-top: 24px;
-        }
-    </style>
+    <link rel="stylesheet" href="./styles.css">
+    <script src="./app.js" defer></script>
 </head>
 <body>
-    <main>
-        <h1>On the Menu</h1>
-        <div class="message">
-            <strong>Something good is cooking!</strong>
-            <p>Our development environment is working.</p>
-            <p>The kitchen will be opening soon.</p>
-        </div>
-        <p class="footer">Development preview · 0.0.1</p>
-    </main>
+
+    <div id="app" class="app">
+
+        <!-- Application header -->
+        <header class="app-header">
+            <h1 id="screen-title">On the Menu</h1>
+            <button id="settings-button"
+                    class="icon-button"
+                    aria-label="Settings">
+                <span data-icon="settings"></span>
+            </button>
+        </header>
+
+        <!-- Main screen content -->
+        <main id="screen-content"
+              class="screen-content">
+        </main>
+
+        <!-- Bottom navigation -->
+        <nav class="tab-bar" aria-label="Main navigation">
+
+            <button class="tab active"
+                    data-screen="menu"
+                    aria-current="page">
+                <span class="tab-icon" data-icon="menu"></span>
+                <span>Menu</span>
+            </button>
+
+            <button class="tab" data-screen="library">
+                <span class="tab-icon" data-icon="library"></span>
+                <span>Library</span>
+            </button>
+
+            <button class="tab" data-screen="kitchen">
+                <span class="tab-icon" data-icon="kitchen"></span>
+                <span>Kitchen</span>
+            </button>
+
+            <button class="tab" data-screen="groceries">
+                <span class="tab-icon" data-icon="groceries"></span>
+                <span>Groceries</span>
+            </button>
+
+        </nav>
+
+    </div>
+
 </body>
 </html>
