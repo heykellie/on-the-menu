@@ -9,7 +9,7 @@
 
 // APPLICATION CONFIGURATION
 
-const APP_VERSION = "0.5.0";
+const APP_VERSION = "0.6.0";
 
 const DEFAULT_CATEGORIES = [
     "Breakfast",
@@ -43,6 +43,8 @@ let selectedLocationId = null;
 // Inline SVGs keep the app self-contained.
 
 const icons = {
+
+    x: '<path d="M6 6l12 12M18 6L6 18"/>',
 
     circle: `
         <circle cx="12" cy="12" r="8"/>
@@ -1643,8 +1645,13 @@ async function saveInlineIngredient() {
 
     const success = await updateData(data => {
 
-        data.ingredients.push(ingredient);
-    });
+    data.ingredients.push(ingredient);
+
+    syncGroceryWithStock(
+        data,
+        ingredient.id
+    );
+});
 
     controls.forEach(({ element, wasDisabled }) => {
 
@@ -2063,13 +2070,23 @@ function renderKitchen() {
 
             <div class="ingredient-row">
 
-                <button class="ingredient-name-button"
-                        data-action="edit-ingredient"
-                        data-id="${escapeHTML(item.id)}">
+            <button class="ingredient-name-button"
 
-                    ${escapeHTML(item.name)}
+        data-action="edit-ingredient"
 
-                </button>
+        data-id="${escapeHTML(item.id)}">
+
+    <span class="ingredient-name-text">
+
+        ${escapeHTML(item.name)}
+
+    </span>
+
+    ${renderIngredientGroceryIndicator(
+        item.id
+    )}
+
+</button>
 
                 <button class="stock-button
                                ${item.inStock
@@ -2134,17 +2151,235 @@ function renderKitchen() {
 
 // GROCERIES SCREEN
 
-function renderGroceries() {
+function renderGroceryRow(item) {
+
+    const ingredient = getIngredient(
+        item.ingredientId
+    );
+
+    if (!ingredient) {
+        return "";
+    }
+
+    const status = item.purchased
+
+        ? "In stock"
+
+        : ingredient.inStock
+
+            ? "Restocking · Still in stock"
+
+            : "Out of stock";
+
     return `
-        <p class="screen-intro">
-            Everything you need to restock.
+
+        <div class="grocery-row
+                    ${item.purchased
+                        ? "is-purchased"
+                        : ""}">
+
+            <label class="checkbox-row grocery-checkbox">
+
+                <input type="checkbox"
+
+                       data-grocery-id="${escapeHTML(
+                           ingredient.id
+                       )}"
+
+                       ${item.purchased
+                           ? "checked"
+                           : ""}>
+
+                <span class="grocery-item-info">
+
+                    <span class="grocery-item-name">
+
+                        ${escapeHTML(ingredient.name)}
+
+                    </span>
+
+                    <span class="grocery-item-status">
+
+                        ${status}
+
+                    </span>
+
+                </span>
+
+            </label>
+
+            ${!item.purchased ? `
+
+                <button class="small-icon-button"
+
+                        data-action="remove-grocery"
+
+                        data-id="${escapeHTML(
+                            ingredient.id
+                        )}"
+
+                        aria-label="${escapeHTML(
+                            "Remove " + ingredient.name +
+                            " without purchasing"
+                        )}">
+
+                    ${icon("x")}
+
+                </button>
+
+            ` : ""}
+
+        </div>
+    `;
+}
+
+function renderGroceries() {
+
+    const groceries = appData.groceries
+
+        .filter(item =>
+            getIngredient(item.ingredientId)
+        )
+
+        .sort((a, b) =>
+
+            getIngredient(a.ingredientId).name
+                .localeCompare(
+                    getIngredient(b.ingredientId).name
+                )
+        );
+
+    const pending = groceries.filter(
+        item => !item.purchased
+    );
+
+    const purchased = groceries.filter(
+        item => item.purchased
+    );
+
+    const pendingRows = pending
+        .map(renderGroceryRow)
+        .join("");
+
+    const purchasedRows = purchased
+        .map(renderGroceryRow)
+        .join("");
+
+    return `
+
+        <div class="toolbar">
+
+    <p class="screen-intro">
+
+        ${pending.length}
+        ${pending.length === 1 ? "item" : "items"}
+        to pick up
+
+    </p>
+
+    <button class="primary-button"
+            data-go-to="grocery-add">
+
+        ${icon("plus")}
+        Add item
+
+    </button>
+
+</div>
+
+        <section class="section">
+
+            <h2 class="section-title">
+                Shopping list
+            </h2>
+
+            ${pendingRows ? `
+
+                <div class="grocery-list">
+                    ${pendingRows}
+                </div>
+
+            ` : emptyState(
+
+                "groceries",
+
+                purchased.length
+                    ? "Shopping complete!"
+                    : "All stocked up?",
+
+                purchased.length
+                    ? "Nothing left to pick up."
+                    : "Your grocery list is empty."
+
+            )}
+
+        </section>
+
+        ${purchased.length ? `
+
+            <section class="section">
+
+                <div class="grocery-section-heading">
+
+                    <h2 class="section-title">
+                        Purchased
+                    </h2>
+
+                    <button class="text-button"
+                            data-action="clear-purchased">
+
+                        Clear purchased
+
+                    </button>
+
+                </div>
+
+                <div class="grocery-list">
+                    ${purchasedRows}
+                </div>
+
+                <div id="clear-purchased-confirmation"
+                     class="card grocery-confirmation"
+                     hidden>
+
+                    <h3 class="card-heading">
+                        Clear purchased items?
+                    </h3>
+
+                    <p class="muted">
+
+                        Your ingredients will remain
+                        in stock in Kitchen.
+
+                    </p>
+
+                    <button class="primary-button"
+                            data-action="confirm-clear-purchased">
+
+                        Clear purchased
+
+                    </button>
+
+                    <button class="secondary-button"
+                            data-action="cancel-clear-purchased">
+
+                        Cancel
+
+                    </button>
+
+                </div>
+
+            </section>
+
+        ` : ""}
+
+        <p class="grocery-footer">
+
+            Checking off an item updates its
+            stock status in Kitchen.
+
         </p>
 
-        ${emptyState(
-            "groceries",
-            "Your grocery list is empty",
-            "Ingredients you need to buy will appear here."
-        )}
     `;
 }
 
@@ -2760,6 +2995,39 @@ async function deleteCategory(form) {
 // DISPLAY PREFERENCES
 
 async function handleScreenChange(event) {
+    if (event.target.matches(
+    'input[type="checkbox"][data-grocery-id]'
+)) {
+
+    const checkbox = event.target;
+
+    const id = checkbox.dataset.groceryId;
+
+    const grocery = getGroceryItem(id);
+
+    if (!grocery) {
+        return;
+    }
+
+    checkbox.checked = Boolean(grocery.purchased);
+
+    if (saving) {
+        return;
+    }
+
+    checkbox.disabled = true;
+
+    try {
+
+        await toggleGroceryPurchased(id);
+
+    } finally {
+
+        checkbox.disabled = false;
+    }
+
+    return;
+}
 
     if (
         event.target.form?.id === "meal-form"
@@ -2816,7 +3084,692 @@ return;
     checkbox.disabled = false;
 }
 
+// ========================================
+// GROCERY MANAGEMENT
+// ========================================
 
+function getGroceryItem(ingredientId) {
+
+    return appData.groceries.find(
+        item => item.ingredientId === ingredientId
+    );
+}
+
+function renderIngredientGroceryIndicator(id) {
+
+    const grocery = getGroceryItem(id);
+
+    if (!grocery || grocery.purchased) {
+
+        return "";
+    }
+
+    return `
+
+        <span class="ingredient-grocery-meta">
+
+            ${icon("groceries")}
+
+            On grocery list
+
+        </span>
+
+    `;
+}
+
+function addGroceryRecord(data, ingredientId) {
+
+    const existing = data.groceries.find(
+        item => item.ingredientId === ingredientId
+    );
+
+    if (existing && !existing.purchased) {
+        return;
+    }
+
+    const record = {
+
+        ingredientId,
+
+        addedAt: new Date().toISOString(),
+
+        purchased: false,
+
+        purchasedAt: null,
+
+        previousStock: null
+    };
+
+    if (existing) {
+
+        Object.assign(existing, record);
+
+    } else {
+
+        data.groceries.push(record);
+    }
+}
+
+
+function removeGroceryRecord(data, ingredientId) {
+
+    data.groceries = data.groceries.filter(
+        item => item.ingredientId !== ingredientId
+    );
+}
+
+
+function syncGroceryWithStock(data, ingredientId) {
+
+    const ingredient = data.ingredients.find(
+        item => item.id === ingredientId
+    );
+
+    if (!ingredient) {
+
+        removeGroceryRecord(data, ingredientId);
+
+        return;
+    }
+
+    if (!ingredient.inStock) {
+
+        addGroceryRecord(data, ingredientId);
+
+    } else {
+
+        removeGroceryRecord(data, ingredientId);
+    }
+}
+
+async function toggleGroceryPurchased(id) {
+
+    if (saving) {
+        return;
+    }
+
+    const grocery = getGroceryItem(id);
+
+    const ingredient = getIngredient(id);
+
+    if (!grocery || !ingredient) {
+        return;
+    }
+
+    const content = document.getElementById(
+        "screen-content"
+    );
+
+    const scrollPosition = content.scrollTop;
+
+    const success = await updateData(data => {
+
+        const item = data.groceries.find(
+            entry => entry.ingredientId === id
+        );
+
+        const kitchenItem = data.ingredients.find(
+            entry => entry.id === id
+        );
+
+        if (item.purchased) {
+
+            kitchenItem.inStock =
+                item.previousStock === true;
+
+            item.purchased = false;
+
+            item.purchasedAt = null;
+
+            item.previousStock = null;
+
+        } else {
+
+            item.previousStock =
+                kitchenItem.inStock;
+
+            kitchenItem.inStock = true;
+
+            item.purchased = true;
+
+            item.purchasedAt =
+                new Date().toISOString();
+        }
+
+        kitchenItem.updatedAt =
+            new Date().toISOString();
+    });
+
+    if (success) {
+
+        navigateTo("groceries");
+
+        content.scrollTop = scrollPosition;
+    }
+}
+
+
+async function removeGroceryItem(id) {
+
+    if (saving || !getGroceryItem(id)) {
+        return;
+    }
+
+    const content = document.getElementById(
+        "screen-content"
+    );
+
+    const scrollPosition = content.scrollTop;
+
+    const success = await updateData(data => {
+
+        removeGroceryRecord(data, id);
+    });
+
+    if (success) {
+
+        navigateTo("groceries");
+
+        content.scrollTop = scrollPosition;
+    }
+}
+function showClearPurchasedConfirmation() {
+
+    const confirmation = document.getElementById(
+        "clear-purchased-confirmation"
+    );
+
+    if (confirmation) {
+
+        confirmation.hidden = false;
+
+        confirmation.scrollIntoView({
+            block: "nearest"
+        });
+
+        confirmation.querySelector("button")?.focus();
+    }
+}
+
+
+function cancelClearPurchased() {
+
+    const confirmation = document.getElementById(
+        "clear-purchased-confirmation"
+    );
+
+    if (confirmation) {
+
+        confirmation.hidden = true;
+    }
+
+    document.querySelector(
+        '[data-action="clear-purchased"]'
+    )?.focus();
+}
+
+
+async function clearPurchasedGroceries() {
+
+    if (saving) {
+        return;
+    }
+
+    const success = await updateData(data => {
+
+        data.groceries = data.groceries.filter(
+            item => !item.purchased
+        );
+    });
+
+    if (success) {
+
+        navigateTo("groceries");
+    }
+}
+
+async function initializeGroceries() {
+
+    const updatedData = JSON.parse(
+        JSON.stringify(appData)
+    );
+
+    const ingredientIds = new Set(
+
+        updatedData.ingredients.map(
+            ingredient => ingredient.id
+        )
+    );
+
+    const originalCount =
+        updatedData.groceries.length;
+
+    updatedData.groceries =
+        updatedData.groceries.filter(
+
+            item => ingredientIds.has(
+                item.ingredientId
+            )
+        );
+
+    let changed =
+
+        originalCount !==
+        updatedData.groceries.length;
+
+    if (!updatedData.settings.groceriesInitialized) {
+
+        updatedData.ingredients.forEach(ingredient => {
+
+            if (!ingredient.inStock) {
+
+                addGroceryRecord(
+                    updatedData,
+                    ingredient.id
+                );
+            }
+        });
+
+        updatedData.settings.groceriesInitialized =
+            true;
+
+        changed = true;
+    }
+
+    if (changed) {
+
+        await Storage.save(updatedData);
+
+        appData = updatedData;
+    }
+}
+
+function renderGroceryAdd() {
+
+    const availableIngredients = appData.ingredients
+
+        .filter(ingredient => {
+
+            const grocery = getGroceryItem(
+                ingredient.id
+            );
+
+            return !grocery || grocery.purchased;
+        })
+
+        .sort((a, b) =>
+            a.name.localeCompare(b.name)
+        );
+
+    const ingredientOptions = availableIngredients
+
+        .map(ingredient => {
+
+            const grocery = getGroceryItem(
+                ingredient.id
+            );
+
+            const status = grocery?.purchased
+
+                ? "Purchased"
+
+                : ingredient.inStock
+                    ? "In stock"
+                    : "Out";
+
+            return `
+
+                <option value="${escapeHTML(
+                    ingredient.id
+                )}">
+
+                    ${escapeHTML(ingredient.name)}
+                    · ${status}
+
+                </option>
+
+            `;
+
+        }).join("");
+
+    const locationOptions = appData.locations
+
+        .map(location => `
+
+            <option value="${escapeHTML(location.id)}">
+
+                ${escapeHTML(location.name)}
+
+            </option>
+
+        `).join("");
+
+    return `
+
+        <section class="card grocery-add-card">
+
+            <h2 class="card-heading">
+                Existing ingredient
+            </h2>
+
+            <form id="grocery-existing-form"
+                  class="grocery-add-form">
+
+                <p class="muted">
+
+                    Choose something already
+                    in your Kitchen.
+
+                </p>
+
+                <div class="form-field">
+
+                    <label class="form-label"
+                           for="grocery-ingredient">
+
+                        Ingredient
+
+                    </label>
+
+                    <select id="grocery-ingredient"
+                            name="ingredientId"
+                            class="form-select"
+                            required
+                            ${!availableIngredients.length
+                                ? "disabled"
+                                : ""}>
+
+                        <option value="">
+
+                            Choose an ingredient
+
+                        </option>
+
+                        ${ingredientOptions}
+
+                    </select>
+
+                </div>
+
+                ${!availableIngredients.length ? `
+
+                    <p class="form-hint">
+
+                        No existing ingredients
+                        available to add.
+
+                    </p>
+
+                ` : ""}
+
+                <p id="grocery-existing-error"
+                   class="form-error"
+                   role="alert"
+                   hidden></p>
+
+                <button class="primary-button"
+                        type="submit"
+                        ${!availableIngredients.length
+                            ? "disabled"
+                            : ""}>
+
+                    Add to groceries
+
+                </button>
+
+            </form>
+
+        </section>
+
+        <div class="grocery-add-divider">
+            or
+        </div>
+
+        <section class="card grocery-add-card">
+
+            <h2 class="card-heading">
+                New ingredient
+            </h2>
+
+            <form id="grocery-new-form"
+                  class="grocery-add-form">
+
+                <div class="form-field">
+
+                    <label class="form-label"
+                           for="grocery-new-name">
+
+                        Ingredient name
+
+                    </label>
+
+                    <input id="grocery-new-name"
+                           name="name"
+                           class="form-input"
+                           type="text"
+                           maxlength="120"
+                           placeholder="e.g. Strawberries"
+                           required>
+
+                </div>
+
+                <div class="form-field">
+
+                    <label class="form-label"
+                           for="grocery-new-location">
+
+                        Kitchen location
+
+                    </label>
+
+                    <select id="grocery-new-location"
+                            name="locationId"
+                            class="form-select"
+                            required>
+
+                        ${locationOptions}
+
+                    </select>
+
+                </div>
+
+                <p class="form-hint">
+
+                    This ingredient will be added
+                    to Kitchen as out of stock.
+
+                </p>
+
+                <p id="grocery-new-error"
+                   class="form-error"
+                   role="alert"
+                   hidden></p>
+
+                <button class="primary-button"
+                        type="submit">
+
+                    Create &amp; add to groceries
+
+                </button>
+
+            </form>
+
+        </section>
+
+        <div class="form-actions">
+
+            <button class="secondary-button"
+                    data-go-to="groceries">
+
+                Cancel
+
+            </button>
+
+        </div>
+
+    `;
+}
+
+function showGroceryFormError(id, message) {
+
+    const error = document.getElementById(id);
+
+    if (error) {
+
+        error.textContent = message;
+
+        error.hidden = false;
+    }
+}
+
+async function saveExistingGrocery(form) {
+
+    if (saving) {
+        return;
+    }
+
+    const fields = new FormData(form);
+
+    const id = String(
+        fields.get("ingredientId") ?? ""
+    );
+
+    const ingredient = getIngredient(id);
+
+    if (!ingredient) {
+
+        showGroceryFormError(
+            "grocery-existing-error",
+            "Please choose an ingredient."
+        );
+
+        return;
+    }
+
+    const grocery = getGroceryItem(id);
+
+    if (grocery && !grocery.purchased) {
+
+        showGroceryFormError(
+            "grocery-existing-error",
+            "This ingredient is already on your grocery list."
+        );
+
+        return;
+    }
+
+    const submitButton = form.querySelector(
+        'button[type="submit"]'
+    );
+
+    submitButton.disabled = true;
+
+    const success = await updateData(data => {
+
+        addGroceryRecord(data, id);
+    });
+
+    submitButton.disabled = false;
+
+    if (success) {
+
+        navigateTo("groceries");
+    }
+}
+
+async function saveNewGrocery(form) {
+
+    if (saving) {
+        return;
+    }
+
+    const fields = new FormData(form);
+
+    const name = String(
+        fields.get("name") ?? ""
+    ).trim();
+
+    const locationId = String(
+        fields.get("locationId") ?? ""
+    );
+
+    if (!name) {
+
+        showGroceryFormError(
+            "grocery-new-error",
+            "Please enter an ingredient name."
+        );
+
+        return;
+    }
+
+    if (!appData.locations.some(
+        location => location.id === locationId
+    )) {
+
+        showGroceryFormError(
+            "grocery-new-error",
+            "Please choose a Kitchen location."
+        );
+
+        return;
+    }
+
+    const duplicate = appData.ingredients.some(
+        ingredient =>
+            ingredient.name.toLowerCase() ===
+            name.toLowerCase()
+    );
+
+    if (duplicate) {
+
+        showGroceryFormError(
+            "grocery-new-error",
+            "This ingredient already exists in Kitchen. " +
+            "Choose it above if it isn't already " +
+            "on your grocery list."
+        );
+
+        return;
+    }
+
+    const now = new Date().toISOString();
+
+    const ingredient = {
+
+        id: createId(),
+
+        name,
+
+        locationId,
+
+        inStock: false,
+
+        createdAt: now,
+
+        updatedAt: now
+    };
+
+    const submitButton = form.querySelector(
+        'button[type="submit"]'
+    );
+
+    submitButton.disabled = true;
+
+    const success = await updateData(data => {
+
+        data.ingredients.push(ingredient);
+
+        addGroceryRecord(data, ingredient.id);
+    });
+
+    submitButton.disabled = false;
+
+    if (success) {
+
+        navigateTo("groceries");
+    }
+}
 
 
 // ========================================
@@ -3057,19 +4010,39 @@ async function saveIngredient(form) {
 
     const success = await updateData(data => {
 
-        const index = data.ingredients.findIndex(
-            item => item.id === ingredient.id
+    const index = data.ingredients.findIndex(
+        item => item.id === ingredient.id
+    );
+
+    const previousIngredient =
+        index >= 0
+            ? data.ingredients[index]
+            : null;
+
+    const stockChanged = previousIngredient
+
+        ? previousIngredient.inStock !==
+          ingredient.inStock
+
+        : true;
+
+    if (index >= 0) {
+
+        data.ingredients[index] = ingredient;
+
+    } else {
+
+        data.ingredients.push(ingredient);
+    }
+
+    if (stockChanged) {
+
+        syncGroceryWithStock(
+            data,
+            ingredient.id
         );
-
-        if (index === -1) {
-
-            data.ingredients.push(ingredient);
-
-        } else {
-
-            data.ingredients[index] = ingredient;
-        }
-    });
+    }
+});
 
     if (success) {
 
@@ -3094,27 +4067,33 @@ async function toggleIngredientStock(id) {
         return;
     }
 
-    const scrollPosition =
-        document.getElementById("screen-content").scrollTop;
+    const content = document.getElementById(
+        "screen-content"
+    );
+
+    const scrollPosition = content.scrollTop;
 
     const success = await updateData(data => {
 
-        const item = data.ingredients.find(
-            ingredient => ingredient.id === id
-        );
+        const updatedIngredient =
+            data.ingredients.find(
+                item => item.id === id
+            );
 
-        item.inStock = !item.inStock;
+        updatedIngredient.inStock =
+            !updatedIngredient.inStock;
 
-        item.updatedAt = new Date().toISOString();
+        updatedIngredient.updatedAt =
+            new Date().toISOString();
+
+        syncGroceryWithStock(data, id);
     });
 
     if (success) {
 
         navigateTo("kitchen");
 
-        document.getElementById(
-            "screen-content"
-        ).scrollTop = scrollPosition;
+        content.scrollTop = scrollPosition;
     }
 }
 
@@ -3136,9 +4115,9 @@ function renderIngredientDeletion() {
         );
     }
 
-    const linkedMeals = getMealsUsingIngredient(
-        ingredient.id
-    );
+    const linkedMeals = getMealsUsingIngredient(ingredient.id);
+
+    const grocery = getGroceryItem(ingredient.id);
 
     if (linkedMeals.length > 0) {
 
@@ -3218,7 +4197,18 @@ function renderIngredientDeletion() {
                 <p style="margin-top: 8px;">
                     This cannot be undone.
                 </p>
+                ${grocery ? `
 
+    <p class="grocery-deletion-note">
+
+        This ingredient will also be removed
+        from ${grocery.purchased
+            ? "the Purchased section in Groceries"
+            : "your grocery shopping list"}.
+
+    </p>
+
+` : ""}
             </div>
 
             <div class="form-actions">
@@ -3273,10 +4263,15 @@ if (linkedMeals.length > 0) {
 
     const success = await updateData(data => {
 
-        data.ingredients = data.ingredients.filter(
-            item => item.id !== ingredient.id
-        );
-    });
+    data.ingredients = data.ingredients.filter(
+        item => item.id !== ingredient.id
+    );
+
+    removeGroceryRecord(
+        data,
+        ingredient.id
+    );
+});
 
     if (success) {
 
@@ -3837,6 +4832,12 @@ const screens = {
         render: renderGroceries
     },
 
+    "grocery-add": {
+    title: "Add grocery item",
+    render: renderGroceryAdd,
+    parentTab: "groceries"
+},
+
     settings: {
         title: "Settings",
         render: renderSettings
@@ -4016,7 +5017,8 @@ const isSubscreen = [
     "ingredient-delete",
     "locations",
     "location-editor",
-    "location-delete"
+    "location-delete",
+    "grocery-add"
 ].includes(screenName);
 
 
@@ -4033,6 +5035,13 @@ const isSubscreen = [
 // BACK NAVIGATION
 
 function handleBackButton() {
+
+    if (currentScreen === "grocery-add") {
+
+    navigateTo("groceries");
+
+    return;
+}
 
     if (currentScreen === "settings") {
 
@@ -4299,6 +5308,33 @@ case "confirm-delete-meal":
             toggleMealAvailability(button.dataset.id);
 
             break;
+
+            case "remove-grocery":
+
+    removeGroceryItem(button.dataset.id);
+
+    break;
+
+
+case "clear-purchased":
+
+    showClearPurchasedConfirmation();
+
+    break;
+
+
+case "confirm-clear-purchased":
+
+    clearPurchasedGroceries();
+
+    break;
+
+
+case "cancel-clear-purchased":
+
+    cancelClearPurchased();
+
+    break;
     }
 }
 
@@ -4307,7 +5343,23 @@ case "confirm-delete-meal":
 
 function handleFormSubmit(event) {
 
+if (event.target.id === "grocery-existing-form") {
 
+    event.preventDefault();
+
+    saveExistingGrocery(event.target);
+
+    return;
+}
+
+if (event.target.id === "grocery-new-form") {
+
+    event.preventDefault();
+
+    saveNewGrocery(event.target);
+
+    return;
+}
 
 if (event.target.id === "location-form") {
 
@@ -4399,6 +5451,7 @@ async function initializeApp() {
     try {
 
         appData = await Storage.initialize();
+        await initializeGroceries();
 
     } catch (error) {
 

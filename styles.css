@@ -1285,3 +1285,163 @@ button:disabled {
     width: 100%;
     margin-top: 0;
 }
+
+/* ========================================
+   BUILD 0.6 — GROCERIES
+   ======================================== */
+
+.grocery-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.grocery-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    min-height: 64px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-medium);
+    background: var(--surface);
+}
+
+.grocery-row.is-purchased {
+    background: var(--tint);
+    border-color: #B8D2CE;
+}
+
+.grocery-checkbox {
+    flex: 1;
+    min-width: 0;
+}
+
+.grocery-item-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.grocery-item-name {
+    font-size: 16px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.grocery-item-status {
+    margin-top: 3px;
+    color: var(--secondary);
+    font-size: 12px;
+}
+
+.is-purchased .grocery-item-name {
+    text-decoration: line-through;
+}
+
+.grocery-section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.grocery-section-heading .section-title {
+    margin-bottom: 0;
+}
+
+.grocery-footer {
+    margin-top: 20px;
+    color: var(--secondary);
+    font-size: 13px;
+}
+
+.grocery-confirmation {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+.grocery-confirmation .primary-button {
+    width: 100%;
+    margin-top: 0;
+}
+
+.grocery-item-name,
+.grocery-item-status {
+    display: block;
+}
+
+/* ========================================
+   BUILD 0.6 — MANUAL GROCERY ADDITIONS
+   ======================================== */
+
+.grocery-add-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.grocery-add-card {
+    margin-bottom: 20px;
+}
+
+.grocery-add-card .card-heading {
+    margin-bottom: 8px;
+    color: var(--primary);
+}
+
+.grocery-add-card .primary-button {
+    width: 100%;
+    margin-top: 0;
+}
+
+.grocery-add-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 20px 0;
+    color: var(--secondary);
+    font-size: 13px;
+}
+
+.grocery-add-divider::before,
+.grocery-add-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+}
+
+/* ========================================
+   BUILD 0.6 — INTEGRATION SAFEGUARDS
+   ======================================== */
+
+.ingredient-name-text {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+.ingredient-grocery-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 4px;
+    color: var(--secondary);
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.ingredient-grocery-meta svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    color: var(--primary);
+}
+
+.grocery-deletion-note {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid #D9BDA5;
+}
